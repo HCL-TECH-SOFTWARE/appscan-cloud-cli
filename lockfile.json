@@ -364,7 +364,7 @@
   "metaData": {
     "environment": {
       "osName": "Windows 11",
-      "mavenVersion": "3.9.6",
+      "mavenVersion": "3.9.16",
       "javaVersion": "21"
     },
     "config": {
