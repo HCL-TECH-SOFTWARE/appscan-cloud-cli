@@ -218,6 +218,45 @@
       ]
     },
     {
+      "groupId": "ch.qos.logback",
+      "artifactId": "logback-classic",
+      "version": "1.6.5",
+      "checksumAlgorithm": "SHA-256",
+      "checksum": "2e8c73aadad525e854af1ac95793af3dc75ecedd53c010ea2389de44c08e729b",
+      "scope": "compile",
+      "selectedVersion": "1.6.5",
+      "included": true,
+      "id": "ch.qos.logback:logback-classic:1.6.5",
+      "children": [
+        {
+          "groupId": "org.slf4j",
+          "artifactId": "slf4j-api",
+          "version": "2.0.18",
+          "checksumAlgorithm": "SHA-256",
+          "checksum": "44508fd1576500688c790b190acdd16fec4f8c79a3e0b900afd70503cf055f55",
+          "scope": "compile",
+          "selectedVersion": "2.0.18",
+          "included": true,
+          "id": "org.slf4j:slf4j-api:2.0.18",
+          "parent": "ch.qos.logback:logback-classic:1.6.5",
+          "children": []
+        },
+        {
+          "groupId": "ch.qos.logback",
+          "artifactId": "logback-core",
+          "version": "1.6.3",
+          "checksumAlgorithm": "SHA-256",
+          "checksum": "a6967a28c8b086dee75a694d2f6fb8830c71153539866d7d8af065c9b6df91e0",
+          "scope": "compile",
+          "selectedVersion": "1.6.3",
+          "included": true,
+          "id": "ch.qos.logback:logback-core:1.6.3",
+          "parent": "ch.qos.logback:logback-classic:1.6.5",
+          "children": []
+        }
+      ]
+    },
+    {
       "groupId": "org.fusesource.jansi",
       "artifactId": "jansi",
       "version": "2.4.0",
@@ -304,45 +343,6 @@
           "included": true,
           "id": "org.apache.wink:wink-json4j:1.4",
           "parent": "com.hcl:appscan.sdk:1.1.12",
-          "children": []
-        }
-      ]
-    },
-    {
-      "groupId": "ch.qos.logback",
-      "artifactId": "logback-classic",
-      "version": "1.6.3",
-      "checksumAlgorithm": "SHA-256",
-      "checksum": "beebede8db065fe1b72909ecc66bb49acda618901635d86c25fce14a5915e37e",
-      "scope": "compile",
-      "selectedVersion": "1.6.3",
-      "included": true,
-      "id": "ch.qos.logback:logback-classic:1.6.3",
-      "children": [
-        {
-          "groupId": "org.slf4j",
-          "artifactId": "slf4j-api",
-          "version": "2.0.18",
-          "checksumAlgorithm": "SHA-256",
-          "checksum": "44508fd1576500688c790b190acdd16fec4f8c79a3e0b900afd70503cf055f55",
-          "scope": "compile",
-          "selectedVersion": "2.0.18",
-          "included": true,
-          "id": "org.slf4j:slf4j-api:2.0.18",
-          "parent": "ch.qos.logback:logback-classic:1.6.3",
-          "children": []
-        },
-        {
-          "groupId": "ch.qos.logback",
-          "artifactId": "logback-core",
-          "version": "1.6.3",
-          "checksumAlgorithm": "SHA-256",
-          "checksum": "a6967a28c8b086dee75a694d2f6fb8830c71153539866d7d8af065c9b6df91e0",
-          "scope": "compile",
-          "selectedVersion": "1.6.3",
-          "included": true,
-          "id": "ch.qos.logback:logback-core:1.6.3",
-          "parent": "ch.qos.logback:logback-classic:1.6.3",
           "children": []
         }
       ]
