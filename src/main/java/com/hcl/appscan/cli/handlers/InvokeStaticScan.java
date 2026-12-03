@@ -22,8 +22,10 @@ import com.hcl.appscan.cli.auth.CloudAuthenticationHandler;
 import com.hcl.appscan.cli.auth.LoginUtility;
 import com.hcl.appscan.cli.constants.ScannerConstants;
 import com.hcl.appscan.cli.exception.AbortException;
+import com.hcl.appscan.cli.results.ReportDownload;
 import com.hcl.appscan.cli.results.ScanProgress;
 import com.hcl.appscan.cli.results.ScanResults;
+import com.hcl.appscan.cli.results.ScanStatusPoller;
 import com.hcl.appscan.cli.scanners.Scanner;
 import com.hcl.appscan.cli.scanners.SoftwareCompositionAnalyzer;
 import com.hcl.appscan.cli.scanners.StaticAnalyzer;
@@ -38,6 +40,7 @@ import com.hcl.appscan.sdk.scan.IScanFactory;
 import com.hcl.appscan.sdk.scan.IScanServiceProvider;
 import com.hcl.appscan.sdk.scanners.ScanConstants;
 import com.hcl.appscan.sdk.scanners.sast.SASTScanFactory;
+import com.hcl.appscan.sdk.scanners.sast.SAST_SCA_Scan;
 import com.hcl.appscan.sdk.scanners.sca.SCAScanFactory;
 import com.hcl.appscan.sdk.utils.ServiceUtil;
 import com.hcl.appscan.sdk.utils.SystemUtil;
@@ -86,8 +89,10 @@ public class InvokeStaticScan implements Callable<Integer> {
     private boolean openSourceOnly;
     @Option(names = {"--staticAnalysisOnly"}, defaultValue = "false", paramLabel = "BOOLEAN", description = "[Optional] Only run static analysis. Do not run SCA (Software Composition Analysis).", required = false, showDefaultValue = Visibility.ALWAYS, order = 8)
     private boolean staticAnalysisOnly;
-    @Option(names = {"--sourceCodeOnly"}, defaultValue = "true", paramLabel = "BOOLEAN", description = "[Optional] When set to true, only source code is analyzed (no binary analysis). Not applicable with uploadDirect scan method.", required = false, showDefaultValue = Visibility.ALWAYS, order = 9)
-    private boolean sourceCodeOnly;
+    @Option(names = {"--sourceCodeOnly"}, paramLabel = "BOOLEAN", showDefaultValue = Visibility.NEVER, order = 9,
+            description = "[Optional] Limit analysis to source code. Defaults to true with createIRX. "
+                    + "With uploadDirect, omit this option or set it to false.")
+    private Boolean sourceCodeOnly;
     @Option(names = {"--reportFormat"}, defaultValue = "html", description = "[Optional] Specify the format for the scan result report. Valid values : ${COMPLETION-CANDIDATES}.", required = false, showDefaultValue = Visibility.ALWAYS, order = 10)
     private ReportFormat reportFormat;
     private Boolean waitForResults;
@@ -98,7 +103,7 @@ public class InvokeStaticScan implements Callable<Integer> {
     private String scaScanId;
     @Option(names = {"--serviceUrl"}, description = "[Optional] AppScan Service URL", required = false, order = 15)
     private String serviceUrl;
-    private Boolean acceptssl;
+    private boolean acceptssl;
 
     @Option(names = {"--target"}, description = "[Required] Path to the source code directory, IRX file, or zip file to scan.", required = true, order = 5)
     public void setTarget(String path) {
@@ -112,19 +117,23 @@ public class InvokeStaticScan implements Callable<Integer> {
 
     @Option(names = {"--acceptssl"}, defaultValue = "false", paramLabel = "BOOLEAN", description = "[Optional] Ignore untrusted certificates when connecting to AppScan 360. Not applicable to AppScan on Cloud.", required = false, showDefaultValue = Visibility.ALWAYS, order = 16)
     public void setAcceptssl(String value) {
-        if (null != key && !key.startsWith("local_") && (!value.isBlank() && !"false".equalsIgnoreCase(value))) {
-            logger.warn(messageBundle.getString("error.acceptssl.without.a360"));
+        if (!"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
+            throw new ParameterException(spec.commandLine(),
+                    String.format(messageBundle.getString("error.invalid.acceptssl"), value));
         }
-        if (null != key && key.startsWith("local_")) {
-            boolean invalid = !"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value);
-            if (invalid) {
-                throw new ParameterException(spec.commandLine(),
-                        String.format(messageBundle.getString("error.invalid.acceptssl"), value));
-            } else if ("true".equalsIgnoreCase(value) && serviceUrl == null) {
-                throw new ParameterException(spec.commandLine(),
-                        String.format(messageBundle.getString("error.acceptssl.without.serviceurl")));
+        acceptssl = Boolean.parseBoolean(value);
+    }
+
+    private void validateConnectionOptions() {
+        if (acceptssl) {
+            if (key.startsWith("local_")) {
+                if (serviceUrl == null || serviceUrl.isBlank()) {
+                    throw new ParameterException(spec.commandLine(),
+                            messageBundle.getString("error.acceptssl.without.serviceurl"));
+                }
+            } else {
+                logger.warn(messageBundle.getString("error.acceptssl.without.a360"));
             }
-            acceptssl = Boolean.parseBoolean(value);
         }
     }
 
@@ -227,6 +236,7 @@ public class InvokeStaticScan implements Callable<Integer> {
     }
 
     private List<ScanResults> runScanAndGetResults() throws Exception {
+        validateConnectionOptions();
         validateScanOptions();
 
         CloudAuthenticationHandler authHandler;
@@ -302,7 +312,7 @@ public class InvokeStaticScan implements Callable<Integer> {
                     messageBundle.getString("error.sastScanId.openSourceOnly"));
         }
 
-        if (!openSourceOnly && sourceCodeOnly && ScanMethod.uploadDirect.equals(scanMethod)) {
+        if (!openSourceOnly && Boolean.TRUE.equals(sourceCodeOnly) && ScanMethod.uploadDirect.equals(scanMethod)) {
             throw new ParameterException(spec.commandLine(),
                     messageBundle.getString("error.sourceCodeOnly.uploadDirect"));
         }
@@ -321,54 +331,57 @@ public class InvokeStaticScan implements Callable<Integer> {
     }
 
     private List<ScanResults> runSubmittedScan(IScan scan, CloudAuthenticationHandler authHandler) throws Exception {
-        Optional<ScanResults> results = Optional.empty();
-        CloudResultsProvider resultsProvider = null;
         try {
             scan.run();
             if (!waitForResults) {
                 return Collections.emptyList();
             }
-            IProgress progress = new ScanProgress();
-            resultsProvider = new NonCompliantIssuesResultProvider(scan.getScanId(), scan.getType(), scan.getServiceProvider(), progress);
-            results = getScanResults(scan, progress, authHandler, resultsProvider);
-            processScanResults(results, resultsProvider, scan);
+            if (scan instanceof SAST_SCA_Scan) {
+                SAST_SCA_Scan combinedScan = (SAST_SCA_Scan) scan;
+                List<ScanResults> results = new ArrayList<>();
+                results.addAll(collectSubmittedScanResults(scan, combinedScan.getSastScanId(), scan.getType(), authHandler));
+                results.addAll(collectSubmittedScanResults(scan, combinedScan.getScaScanId(),
+                        CoreConstants.SOFTWARE_COMPOSITION_ANALYZER, authHandler));
+                return results;
+            }
+            return collectSubmittedScanResults(scan, scan.getScanId(), scan.getType(), authHandler);
         } catch (ParameterException pe) {
             throw pe;
         } catch (Exception e) {
             logger.error(e.getMessage());
             throw e;
+        }
+    }
+
+    private List<ScanResults> collectSubmittedScanResults(IScan scan, String scanId, String scanType,
+                                                         CloudAuthenticationHandler authHandler) throws Exception {
+        if (scanId == null || scanId.isBlank()) {
+            throw new AbortException("No scan ID was returned for " + scanType + ".");
+        }
+        IProgress progress = new ScanProgress();
+        CloudResultsProvider resultsProvider = Boolean.TRUE.equals(failBuildNonCompliance)
+                ? new NonCompliantIssuesResultProvider(scanId, scanType, scan.getServiceProvider(), progress)
+                : new CloudResultsProvider(scanId, scanType, scan.getServiceProvider(), progress);
+        Optional<ScanResults> results;
+        try {
+            results = getScanResults(scan, scanId, progress, authHandler, resultsProvider);
+            processScanResults(results, resultsProvider, scan, scanId);
         } finally {
-            if (null != scan && null != resultsProvider)
-                getScanLogs(scan, resultsProvider);
+            getScanLogs(scanId, resultsProvider);
         }
         return results.map(Collections::singletonList).orElseGet(Collections::emptyList);
     }
 
-    private void processScanResults(Optional<ScanResults> results, IResultsProvider resultsProvider, IScan scan) throws Exception {
+    private void processScanResults(Optional<ScanResults> results, IResultsProvider resultsProvider, IScan scan, String scanId) throws Exception {
         if (results.isPresent()) {
-            logScanResults(scan, results.get());
+            logScanResults(scan, results.get(), scanId);
             logger.info("Downloading Scan Report. Please wait...");
             resultsProvider.setReportFormat(reportFormat.name());
-            ExecutorService executor = Executors.newSingleThreadExecutor();
-            Callable<String> downloadReportTask = () -> {
-                File report = getReport(resultsProvider, results.get());
-                String reportPath = report.getAbsolutePath();
-                return "Report downloaded successfully. Download location - " + reportPath;
-            };
-            try {
-                Future<String> future = executor.submit(downloadReportTask);
-                String reportDownloadResult = future.get(90, TimeUnit.SECONDS);
-                logger.info(reportDownloadResult);
-            } catch (TimeoutException e) {
-                logger.error("Unable to download the report. Operation timed out!");
-            } catch (Exception e) {
-                logger.error("Caught Exception while downloading the report : Error - " + e.getMessage());
-            } finally {
-                executor.shutdown();
-            }
+            File report = ReportDownload.await(() -> getReport(resultsProvider, results.get()));
+            logger.info("Report downloaded successfully. Download location - {}", report.getAbsolutePath());
         } else {
             logger.error(messageBundle.getString("error.invalid.scanresult"));
-            throw new AbortException(com.hcl.appscan.sdk.Messages.getMessage(ScanConstants.SCAN_FAILED, (" Scan Id: " + scan.getScanId() +
+            throw new AbortException(com.hcl.appscan.sdk.Messages.getMessage(ScanConstants.SCAN_FAILED, (" Scan Id: " + scanId +
                     ", Scan Name: " + scan.getName())));
         }
     }
@@ -407,7 +420,7 @@ public class InvokeStaticScan implements Callable<Integer> {
 
     private StaticAnalyzer getStaticAnalyzer(boolean includeSoftwareCompositionAnalysis) {
         StaticAnalyzer scanner = new StaticAnalyzer(target);
-        scanner.setSourceCodeOnly(sourceCodeOnly);
+        scanner.setSourceCodeOnly(ScanMethod.createIRX.equals(scanMethod) && !Boolean.FALSE.equals(sourceCodeOnly));
         scanner.setIncludeSoftwareCompositionAnalysis(includeSoftwareCompositionAnalysis);
         scanner.setScanMethod(scanMethod.name());
         if (hasSastScanId()) {
@@ -426,15 +439,8 @@ public class InvokeStaticScan implements Callable<Integer> {
     }
 
     public File getReport(IResultsProvider provider, ScanResults results) throws IOException {
-        String cwd = Path.of("").toAbsolutePath().toString();
-        String baseDir = cwd + separator + messageBundle.getString("report.download.location");
-        File report = new File(baseDir, getReportName(provider, results));
-        if (report.getCanonicalPath().startsWith(baseDir) && !report.isFile()) {
-            provider.getResultsFile(report, null);
-            return report;
-        } else {
-            return null;
-        }
+        Path directory = Path.of("").toAbsolutePath().resolve(messageBundle.getString("report.download.location"));
+        return ReportDownload.save(directory, getReportName(provider, results), provider);
     }
 
     private String getReportName(IResultsProvider provider, ScanResults results) {
@@ -448,86 +454,39 @@ public class InvokeStaticScan implements Callable<Integer> {
         return input.replaceAll(regex, "");
     }
 
-    private Optional<ScanResults> getScanResults(IScan scan, IProgress progress, CloudAuthenticationHandler authHandler, IResultsProvider provider) throws Exception {
-        String m_scanStatus = provider.getStatus();
-        Optional<ScanResults> results = Optional.empty();
-        int requestCounter = 0;
+    private Optional<ScanResults> getScanResults(IScan scan, String scanId, IProgress progress, CloudAuthenticationHandler authHandler, IResultsProvider provider) throws Exception {
         logger.info(messageBundle.getString("info.wait.for.scan"));
-        logger.info(messageBundle.getString("info.sast.scan.progress"), scan.getName(), scan.getScanId());
-        try {
-            IScanServiceProvider scanServiceProvider = scan.getServiceProvider();
-            while (m_scanStatus != null && (m_scanStatus.equalsIgnoreCase(CoreConstants.INQUEUE) || m_scanStatus.equalsIgnoreCase(CoreConstants.RUNNING) || m_scanStatus.equalsIgnoreCase(CoreConstants.UNKNOWN) || m_scanStatus.equalsIgnoreCase(CoreConstants.PAUSING) || m_scanStatus.equalsIgnoreCase(CoreConstants.PAUSED)) && requestCounter < 10) {
-                String asocServerUrl;
-                boolean isASoCServerReachable;
-                if (serviceUrl != null && key.startsWith("local_")) {
-                    asocServerUrl = serviceUrl;
-                    isASoCServerReachable = ValidationUtil.checkASoCConnectivity(asocServerUrl, acceptssl);
-                } else {
-                    asocServerUrl = authHandler.getServer();
-                    isASoCServerReachable = ValidationUtil.checkASoCConnectivity(asocServerUrl, false);
-                }
-                if (!isASoCServerReachable) {
-                    m_scanStatus = CoreConstants.UNKNOWN;
-                } else {
-                    m_scanStatus = provider.getStatus();
-                }
-                if (SCAN_STATUS_READY.equalsIgnoreCase(m_scanStatus)) {
-                    m_scanStatus = SCAN_STATUS_COMPLETED;
-                }
-                if (m_scanStatus.equalsIgnoreCase(CoreConstants.UNKNOWN)) {
-                    System.out.printf("\rScan Status : %s [ Duration : %s , Requests Sent : %s ]", m_scanStatus, "-", "-");
-                    requestCounter++;
-                } else requestCounter = 0;
+        logger.info(messageBundle.getString("info.sast.scan.progress"), scan.getName(), scanId);
+        String scanStatus = ScanStatusPoller.awaitCompletion(scan.getServiceProvider(), scanId);
 
-                if (!CoreConstants.FAILED.equalsIgnoreCase(m_scanStatus) && !CoreConstants.UNKNOWN.equalsIgnoreCase(m_scanStatus)) {
-                    JSONObject scanSummary = scanServiceProvider.getScanDetails(scan.getScanId());
-                    if (null != scanSummary) {
-                        if (scanSummary.has("LatestExecution")) {
-                            JSONObject latestExecution = scanSummary.getJSONObject("LatestExecution");
-                            int duration = latestExecution.getInt("ExecutionDurationSec");
-                            int minutes = duration / 60;
-                            int remainingSeconds = duration % 60;
-                            String formattedDuration = String.format("%02dm %02ds", minutes, remainingSeconds);
-                            System.out.printf("\rScan Status : %s [ Duration : %s , Requests Sent : %s ]", m_scanStatus, formattedDuration, latestExecution.getString("Progress"));
-                        }
-                    }
-                }
-                Thread.sleep(30000);
-            }
-            System.out.println();
-        } catch (Exception e) {
-            throw new AbortException(messageBundle.getString("error.running.scan"));
-        }
-
-        if (CoreConstants.FAILED.equalsIgnoreCase(m_scanStatus)) {
-            String message = com.hcl.appscan.sdk.Messages.getMessage(ScanConstants.SCAN_FAILED, " Scan Name: " + scan.getName());
-            if (provider.getMessage() != null && provider.getMessage().trim().length() > 0) {
-                message += ", " + provider.getMessage();
-            }
+        if (CoreConstants.FAILED.equalsIgnoreCase(scanStatus)) {
             logger.error(messageBundle.getString("error.scan.cancelled"), scan.getName());
-            throw new AbortException(com.hcl.appscan.sdk.Messages.getMessage(ScanConstants.SCAN_FAILED, (" Scan Id: " + scan.getScanId() +
-                    ", Scan Name: " + scan.getName())));
-        } else if (CoreConstants.UNKNOWN.equalsIgnoreCase(m_scanStatus)) {
-            logger.error(messageBundle.getString("error.unexpected"));
-        } else {
-            logger.info(messageBundle.getString("info.sast.scan.completed"), m_scanStatus);
-            String scanUrlPrefix = "";
-            if (!authHandler.getServer().endsWith("/")) {
-                scanUrlPrefix = authHandler.getServer() + "/";
-            }
-            String asocAppUrl = scanUrlPrefix + "main/myapps/" + appId + "/scans/" + scan.getScanId();
-            ScanResults scanresults = new ScanResults(provider, scan.getName(), provider.getStatus(), provider.getFindingsCount(), provider.getCriticalCount(), provider.getHighCount(), provider.getMediumCount(), provider.getLowCount(), provider.getInfoCount(), asocAppUrl);
-            results = Optional.of(scanresults);
+            throw new AbortException(com.hcl.appscan.sdk.Messages.getMessage(ScanConstants.SCAN_FAILED,
+                    " Scan Id: " + scanId + ", Scan Name: " + scan.getName()));
         }
-        return results;
+        // Load findings only after the execution is Ready. Reading the SDK
+        // provider earlier can cache incomplete results for a Stopping scan.
+        if (!CoreConstants.READY.equalsIgnoreCase(scanStatus)
+                || !CoreConstants.READY.equalsIgnoreCase(provider.getStatus())) {
+            throw new AbortException(messageBundle.getString("error.invalid.scanresult"));
+        }
+
+        logger.info(messageBundle.getString("info.sast.scan.completed"), scanStatus);
+        String serverUrl = authHandler.getServer();
+        String scanUrlPrefix = serverUrl.endsWith("/") ? serverUrl : serverUrl + "/";
+        String asocAppUrl = scanUrlPrefix + "main/myapps/" + appId + "/scans/" + scanId;
+        ScanResults results = new ScanResults(provider, scan.getName(), scanStatus,
+                provider.getFindingsCount(), provider.getCriticalCount(), provider.getHighCount(),
+                provider.getMediumCount(), provider.getLowCount(), provider.getInfoCount(), asocAppUrl);
+        return Optional.of(results);
     }
 
-    private void logScanResults(IScan scan, ScanResults results) throws Exception {
+    private void logScanResults(IScan scan, ScanResults results, String scanId) throws Exception {
         IScanServiceProvider scanServiceProvider = scan.getServiceProvider();
-        JSONObject scanSummary = scanServiceProvider.getScanDetails(scan.getScanId());
+        JSONObject scanSummary = scanServiceProvider.getScanDetails(scanId);
         JSONObject createdBy = scanSummary.getJSONObject("CreatedBy");
         logger.info(messageBundle.getString("sast.scan.summary.format"), appId,
-                scanSummary.getString("AppName"), scan.getScanId(), results.getName(),
+                scanSummary.getString("AppName"), scanId, results.getName(),
                 scanSummary.getString("CreatedAt"), createdBy.getString("UserName"),
                 createdBy.getString("FirstName") + " " + createdBy.getString("LastName"),
                 createdBy.getString("Email"), target,
@@ -535,15 +494,15 @@ public class InvokeStaticScan implements Callable<Integer> {
                 results.getHighCount(), results.getMediumCount(), results.getLowCount(), results.getInfoCount());
     }
 
-    private void getScanLogs(IScan scan, CloudResultsProvider resultsProvider) throws JSONException, IOException {
+    private void getScanLogs(String scanId, CloudResultsProvider resultsProvider) throws JSONException, IOException {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         logger.info("Downloading Scan Logs. Please wait...");
         Callable<String> downloadScanLogTask = () -> {
             String cwd = Path.of("").toAbsolutePath().toString();
             String baseDir = cwd + separator + messageBundle.getString("report.download.location");
-            String fileName = "ScanLog" + "_" + SystemUtil.getTimeStamp() + "." + "zip";
+            String fileName = "ScanLog_" + sanitizeFileName(scanId) + "_" + SystemUtil.getTimeStamp() + ".zip";
             File scanLogFile = new File(baseDir, fileName);
-            resultsProvider.getScanLogFile(scanLogFile, scan.getScanId());
+            resultsProvider.getScanLogFile(scanLogFile, scanId);
             if (scanLogFile.isFile()) {
                 String scanLogFilePath = scanLogFile.getAbsolutePath();
                 return "ScanLog File downloaded successfully. Download location - " + scanLogFilePath;

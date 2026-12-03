@@ -30,8 +30,7 @@ import javax.net.ssl.*;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.Proxy;
-import java.security.KeyManagementException;
-import java.security.NoSuchAlgorithmException;
+import java.security.GeneralSecurityException;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.Map;
@@ -41,6 +40,8 @@ import java.net.URL;
  * Provides scan service utilities.
  */
 public class ValidationUtil implements CoreConstants {
+	private static final int CONNECT_TIMEOUT_MILLIS = 5_000;
+	private static final int READ_TIMEOUT_MILLIS = 10_000;
 	
 
 	/**
@@ -87,30 +88,38 @@ public class ValidationUtil implements CoreConstants {
 		return false;
 	}
 
-	public static boolean checkASoCConnectivity(String urlString,boolean allowUntrusted) {
+	public static boolean checkASoCConnectivity(String urlString, boolean allowUntrusted) {
+		HttpsURLConnection connection = null;
 		try {
 			URL url = new URL(urlString);
-			HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
-			if((connection != null) && allowUntrusted) {
-				bypassSSL((HttpsURLConnection)connection);
-			}
-			assert connection != null;
-			connection.setRequestMethod("HEAD"); // Using the HEAD request method for a faster check
-			int responseCode = connection.getResponseCode();
-
-			if (responseCode == HttpURLConnection.HTTP_OK) {
-				return true;
-			} else {
+			if (!"https".equalsIgnoreCase(url.getProtocol())) {
 				return false;
 			}
+			connection = (HttpsURLConnection) url.openConnection();
+			connection.setConnectTimeout(CONNECT_TIMEOUT_MILLIS);
+			connection.setReadTimeout(READ_TIMEOUT_MILLIS);
+			if (allowUntrusted) {
+				bypassSSL(connection);
+			}
+			connection.setRequestMethod("HEAD");
+			int responseCode = connection.getResponseCode();
 
-		} catch (Exception e) {
-			// Ignore and return false.
+			// The unauthenticated HEAD request may be restricted even if the
+			// login API is available. Let the login request decide in those cases.
+			return (responseCode >= 200 && responseCode < 300)
+					|| responseCode == HttpURLConnection.HTTP_UNAUTHORIZED
+					|| responseCode == HttpURLConnection.HTTP_FORBIDDEN
+					|| responseCode == HttpURLConnection.HTTP_BAD_METHOD;
+		} catch (IOException | GeneralSecurityException e) {
+			return false;
+		} finally {
+			if (connection != null) {
+				connection.disconnect();
+			}
 		}
-		return false;
 	}
 
-	private static void bypassSSL(HttpsURLConnection conn)  {
+	private static void bypassSSL(HttpsURLConnection conn) throws GeneralSecurityException {
 		conn.setHostnameVerifier(new HostnameVerifier() {
 			@Override
 			public boolean verify(String hostname, SSLSession session) {
@@ -138,12 +147,8 @@ public class ValidationUtil implements CoreConstants {
 			}
 		}};
 
-		try {
-			SSLContext context = SSLContext.getInstance("TLSv1.2"); //$NON-NLS-1$
-			context.init(null, trustManagers, null);
-			conn.setSSLSocketFactory(context.getSocketFactory());
-		} catch (NoSuchAlgorithmException | KeyManagementException e) {
-			//Ignore. The connection should fail.
-		}
+		SSLContext context = SSLContext.getInstance("TLSv1.2"); //$NON-NLS-1$
+		context.init(null, trustManagers, null);
+		conn.setSSLSocketFactory(context.getSocketFactory());
 	}
 }

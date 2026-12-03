@@ -220,38 +220,38 @@
     {
       "groupId": "ch.qos.logback",
       "artifactId": "logback-classic",
-      "version": "1.6.5",
+      "version": "1.6.8",
       "checksumAlgorithm": "SHA-256",
-      "checksum": "2e8c73aadad525e854af1ac95793af3dc75ecedd53c010ea2389de44c08e729b",
+      "checksum": "3fb623a3dd20bcc00790616165a0d53b40b3a7407d78e56d985ad3a7bd1d2ef0",
       "scope": "compile",
-      "selectedVersion": "1.6.5",
+      "selectedVersion": "1.6.8",
       "included": true,
-      "id": "ch.qos.logback:logback-classic:1.6.5",
+      "id": "ch.qos.logback:logback-classic:1.6.8",
       "children": [
-        {
-          "groupId": "org.slf4j",
-          "artifactId": "slf4j-api",
-          "version": "2.0.18",
-          "checksumAlgorithm": "SHA-256",
-          "checksum": "44508fd1576500688c790b190acdd16fec4f8c79a3e0b900afd70503cf055f55",
-          "scope": "compile",
-          "selectedVersion": "2.0.18",
-          "included": true,
-          "id": "org.slf4j:slf4j-api:2.0.18",
-          "parent": "ch.qos.logback:logback-classic:1.6.5",
-          "children": []
-        },
         {
           "groupId": "ch.qos.logback",
           "artifactId": "logback-core",
-          "version": "1.6.3",
+          "version": "1.6.8",
           "checksumAlgorithm": "SHA-256",
-          "checksum": "a6967a28c8b086dee75a694d2f6fb8830c71153539866d7d8af065c9b6df91e0",
+          "checksum": "dc59a732c3fcb60b9a5df01c459a705fccf7dbe3b4858267265ffc72706685fa",
           "scope": "compile",
-          "selectedVersion": "1.6.3",
+          "selectedVersion": "1.6.8",
           "included": true,
-          "id": "ch.qos.logback:logback-core:1.6.3",
-          "parent": "ch.qos.logback:logback-classic:1.6.5",
+          "id": "ch.qos.logback:logback-core:1.6.8",
+          "parent": "ch.qos.logback:logback-classic:1.6.8",
+          "children": []
+        },
+        {
+          "groupId": "org.slf4j",
+          "artifactId": "slf4j-api",
+          "version": "2.0.19",
+          "checksumAlgorithm": "SHA-256",
+          "checksum": "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",
+          "scope": "compile",
+          "selectedVersion": "2.0.19",
+          "included": true,
+          "id": "org.slf4j:slf4j-api:2.0.19",
+          "parent": "ch.qos.logback:logback-classic:1.6.8",
           "children": []
         }
       ]
@@ -292,6 +292,19 @@
           "parent": "com.hcl:appscan.sdk:1.1.12",
           "children": [
             {
+              "groupId": "org.apache.commons",
+              "artifactId": "commons-lang3",
+              "version": "3.22.0",
+              "checksumAlgorithm": "SHA-256",
+              "checksum": "2ea88052c8662bf51874f4159467ba24b040b22dfd54d2596e11936896c76192",
+              "scope": "compile",
+              "selectedVersion": "3.22.0",
+              "included": true,
+              "id": "org.apache.commons:commons-lang3:3.22.0",
+              "parent": "org.apache.commons:commons-compress:1.26.0",
+              "children": []
+            },
+            {
               "groupId": "commons-io",
               "artifactId": "commons-io",
               "version": "2.17.0",
@@ -301,19 +314,6 @@
               "selectedVersion": "2.17.0",
               "included": false,
               "id": "commons-io:commons-io:2.17.0",
-              "parent": "org.apache.commons:commons-compress:1.26.0",
-              "children": []
-            },
-            {
-              "groupId": "org.apache.commons",
-              "artifactId": "commons-lang3",
-              "version": "3.14.0",
-              "checksumAlgorithm": "SHA-256",
-              "checksum": "7b96bf3ee68949abb5bc465559ac270e0551596fa34523fddf890ec418dde13c",
-              "scope": "compile",
-              "selectedVersion": "3.14.0",
-              "included": true,
-              "id": "org.apache.commons:commons-lang3:3.14.0",
               "parent": "org.apache.commons:commons-compress:1.26.0",
               "children": []
             }
@@ -364,7 +364,7 @@
   "metaData": {
     "environment": {
       "osName": "Windows 11",
-      "mavenVersion": "3.9.16",
+      "mavenVersion": "3.9.6",
       "javaVersion": "21"
     },
     "config": {

@@ -49,28 +49,28 @@ public class GetApplicationIds implements Callable<Integer> {
     @Option(names = {"--serviceUrl"}, description = "[Optional] AppScan Service URL", required = false , order = 1)
     private String serviceUrl;
 
-    private Boolean acceptssl;
+    private boolean acceptssl;
 
     @Option(names = {"--acceptssl"},defaultValue = "false",  paramLabel = "BOOLEAN" , description = "[Optional] Ignore untrusted certificates when connecting to AppScan 360°. Only intended for testing purposes. Not applicable to AppScan on Cloud.", required = false ,showDefaultValue = Help.Visibility.ALWAYS , order = 4)
     public void setAcceptssl(String value) {
-
-        if(null!=key && !key.startsWith("local_") && (!value.isBlank()&&!"false".equalsIgnoreCase(value))){
-            logger.warn(messageBundle.getString("error.acceptssl.without.a360"));
+        if (!"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
+            throw new ParameterException(spec.commandLine(),
+                    String.format(messageBundle.getString("error.invalid.acceptssl"), value));
         }
+        acceptssl = Boolean.parseBoolean(value);
+    }
 
-        if(null!=key && key.startsWith("local_")){
-            boolean invalid = !"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value);
-
-            if (invalid) {
-                throw new ParameterException(spec.commandLine(),
-                        String.format(messageBundle.getString("error.invalid.acceptssl"), value));
-            }else if ("true".equalsIgnoreCase(value) && serviceUrl==null){
-                throw new ParameterException(spec.commandLine(),
-                        String.format(messageBundle.getString("error.acceptssl.without.serviceurl")));
+    private void validateConnectionOptions() {
+        if (acceptssl) {
+            if (key.startsWith("local_")) {
+                if (serviceUrl == null || serviceUrl.isBlank()) {
+                    throw new ParameterException(spec.commandLine(),
+                            messageBundle.getString("error.acceptssl.without.serviceurl"));
+                }
+            } else {
+                logger.warn(messageBundle.getString("error.acceptssl.without.a360"));
             }
-            acceptssl = Boolean.parseBoolean(value);
         }
-
     }
 
     @Override
@@ -78,12 +78,15 @@ public class GetApplicationIds implements Callable<Integer> {
         try{
             printApplicationsList();
             return 0;
+        }catch (ParameterException e){
+            throw e;
         }catch (Exception e){
             return 2;
         }
     }
 
     private void printApplicationsList() throws Exception {
+        validateConnectionOptions();
         CloudAuthenticationHandler authHandler;
         if(null!=serviceUrl && key.startsWith("local_")){
             if(serviceUrl.endsWith("/")){
