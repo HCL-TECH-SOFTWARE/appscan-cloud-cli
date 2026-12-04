@@ -9,6 +9,9 @@ mvn clean package
 # Build with documentation generation
 mvn clean package -P generate-docs
 
+# Prepare the release tag and next development version with matching lockfiles
+mvn -P release release:prepare
+
 # Release build and GPG signing (requires a non-SNAPSHOT version and a configured GPG signing key)
 mvn clean verify -P release
 
@@ -31,7 +34,7 @@ This project implements the following HCLSoftware SCAL controls:
 **Status**: Compliant
 
 - Maven does not execute dependency code during resolution or installation (unlike npm install scripts)
-- The `exec-maven-plugin` (which executes third-party picocli-codegen code for man page generation) has been **isolated into the `generate-docs` profile** and does not run during standard builds
+- The `generate-docs` profile uses `exec-maven-plugin` for picocli man page generation. The `release` profile uses it to stage the regenerated lockfile with Git.
 - The `asciidoctor-maven-plugin` (doc rendering) is also isolated in the `generate-docs` profile
 - A standard `mvn clean package` does **not** execute any third-party component code beyond compilation
 - To generate documentation: `mvn clean package -P generate-docs`
@@ -80,6 +83,8 @@ Policy requirements:
 3. Commit the updated `lockfile.json` alongside the POM changes
 4. The build will automatically validate the lockfile during the `validate` phase
 5. Never use version ranges (`[1.0,2.0)`), `LATEST`, or `RELEASE` meta-versions - the enforcer plugin will reject them
+
+`release:prepare` regenerates and stages `lockfile.json` for both the tagged release and the next development version. For a manual project version change or after `release:rollback`, regenerate the lockfile with the command above and commit it for the restored or updated version.
 
 ## Maven Profiles
 

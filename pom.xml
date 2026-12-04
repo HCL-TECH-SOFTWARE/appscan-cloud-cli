@@ -50,6 +50,7 @@
     <maven.enforcer.plugin.version>3.5.0</maven.enforcer.plugin.version>
     <maven.lockfile.plugin.version>5.2.0</maven.lockfile.plugin.version>
     <cyclonedx.maven.plugin.version>2.8.1</cyclonedx.maven.plugin.version>
+    <exec.maven.plugin.version>3.1.0</exec.maven.plugin.version>
   </properties>
 
   <dependencyManagement>
@@ -277,6 +278,12 @@
   <profiles>
     <profile>
       <id>release</id>
+      <properties>
+        <release.lockfile.generate>io.github.chains-project:maven-lockfile:${maven.lockfile.plugin.version}:generate</release.lockfile.generate>
+        <release.lockfile.stage>org.codehaus.mojo:exec-maven-plugin:${exec.maven.plugin.version}:exec@stage-release-lockfile</release.lockfile.stage>
+        <release.preparation.goals>${release.lockfile.generate} clean verify ${release.lockfile.stage}</release.preparation.goals>
+        <release.completion.goals>${release.lockfile.generate} ${release.lockfile.stage}</release.completion.goals>
+      </properties>
       <build>
         <plugins>
           <!-- SCAL-PKGDEP-2: Enforce non-SNAPSHOT project version during releases -->
@@ -348,11 +355,56 @@
               <autoVersionSubmodules>true</autoVersionSubmodules>
               <useReleaseProfile>false</useReleaseProfile>
               <releaseProfiles>release</releaseProfiles>
+              <preparationGoals>${release.preparation.goals}</preparationGoals>
+              <completionGoals>${release.completion.goals}</completionGoals>
               <goals>deploy</goals>
+            </configuration>
+          </plugin>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <version>${exec.maven.plugin.version}</version>
+            <executions>
+              <execution>
+                <id>stage-release-lockfile</id>
+                <configuration>
+                  <!-- Maven Release stages the POM itself before each Git commit. -->
+                  <executable>git</executable>
+                  <workingDirectory>${project.basedir}</workingDirectory>
+                  <arguments>
+                    <argument>add</argument>
+                    <argument>--</argument>
+                    <argument>lockfile.json</argument>
+                  </arguments>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.9.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
             </configuration>
           </plugin>
         </plugins>
       </build>
+    </profile>
+    <profile>
+      <id>release-dry-run</id>
+      <activation>
+        <property>
+          <name>dryRun</name>
+          <value>true</value>
+        </property>
+      </activation>
+      <properties>
+        <!-- Maven Release runs simulation goals against the original snapshot POM. -->
+        <release.preparation.goals>clean verify -P=-release</release.preparation.goals>
+        <release.completion.goals />
+      </properties>
     </profile>
     <!-- SCVS-4.18: Documentation generation isolated to dedicated profile to reduce
          third-party code execution during standard builds. Activate with: mvn -P generate-docs -->
@@ -363,7 +415,7 @@
           <plugin>
             <groupId>org.codehaus.mojo</groupId>
             <artifactId>exec-maven-plugin</artifactId>
-            <version>3.1.0</version>
+            <version>${exec.maven.plugin.version}</version>
             <executions>
               <execution>
                 <id>generateManPages</id>
@@ -451,17 +503,6 @@
       </build>
     </profile>
   </profiles>
-
-  <distributionManagement>
-    <snapshotRepository>
-      <id>ossrh</id>
-      <url>https://oss.sonatype.org/content/repositories/snapshots</url>
-    </snapshotRepository>
-    <repository>
-      <id>ossrh</id>
-      <url>https://oss.sonatype.org/service/local/staging/deploy/maven2/</url>
-    </repository>
-  </distributionManagement>
 
   <scm>
     <connection>scm:git:ssh://github.com/HCL-TECH-SOFTWARE/appscan-cloud-cli.git</connection>
