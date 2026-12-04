@@ -49,6 +49,8 @@ import org.slf4j.LoggerFactory;
 import java.io.File;
 import java.io.IOException;
 import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Path;
 import java.util.*;
@@ -438,7 +440,7 @@ public class InvokeDynamicScan implements Callable<Integer> {
         properties.put(CoreConstants.SCANNER_TYPE, scanner.getType());
         properties.put(CoreConstants.APP_ID, appId);
         if(null==scanName || "".equals(scanName)){
-            scanName="DAST_"+SystemUtil.getTimeStamp()+"_"+target;
+            scanName = "DAST_" + SystemUtil.getTimeStamp() + "_" + getTargetOrigin();
         }else{
             scanName = scanName + "_" + SystemUtil.getTimeStamp();
         }
@@ -540,9 +542,21 @@ public class InvokeDynamicScan implements Callable<Integer> {
                 scanSummary.getString("AppName"),scan.getScanId(),results.getName(),
                 scanSummary.getString("CreatedAt"),createdBy.getString("UserName"),
                 createdBy.getString("FirstName") + " " + createdBy.getString("LastName"),
-                createdBy.getString("Email"),target,scanSummary.getString("TestOptimizationLevel"),
+                createdBy.getString("Email"),getTargetOrigin(),scanSummary.getString("TestOptimizationLevel"),
                 results.getScanServerUrl(),results.getTotalFindings(),results.getCriticalCount(),
                 results.getHighCount(),results.getMediumCount(),results.getLowCount(),results.getInfoCount());
+    }
+
+    private String getTargetOrigin() {
+        try {
+            URI uri = new URI(target);
+            if (uri.getScheme() != null && uri.getHost() != null) {
+                return new URI(uri.getScheme(), null, uri.getHost(), uri.getPort(), null, null, null).toASCIIString();
+            }
+        } catch (URISyntaxException e) {
+            // The scan accepts some URLs that URI cannot safely extract an origin from.
+        }
+        return "[redacted]";
     }
 
     public static Map<String, String> getPresenceMap(CloudAuthenticationHandler authHandler) throws Exception {
