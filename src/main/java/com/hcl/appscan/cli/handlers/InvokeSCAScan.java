@@ -58,7 +58,8 @@ import static java.io.File.separator;
 import static picocli.CommandLine.*;
 import static picocli.CommandLine.Help.*;
 
-@Command(name = "invokescascan", sortOptions = false, mixinStandardHelpOptions = true, version = "1.0",
+@Command(name = "invokescascan", sortOptions = false, mixinStandardHelpOptions = true,
+        versionProvider = AppscanCLIApp.VersionProvider.class,
         description = "This command configures and triggers a Software Composition Analysis (SCA) scan on AppScan on Cloud or AppScan 360. It analyzes open source and third-party components in your source code for known vulnerabilities.",
         optionListHeading = "%n@|bold,underline Options|@:%n", descriptionHeading = "%n@|bold,underline Description|@:%n%n",
         subcommands = {HelpCommand.class})

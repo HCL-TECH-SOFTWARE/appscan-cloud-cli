@@ -63,7 +63,8 @@ import static picocli.CommandLine.Help.*;
 
 enum ScanMethod { createIRX, uploadDirect }
 
-@Command(name = "invokesastscan", sortOptions = false, mixinStandardHelpOptions = true, version = "1.0",
+@Command(name = "invokesastscan", sortOptions = false, mixinStandardHelpOptions = true,
+        versionProvider = AppscanCLIApp.VersionProvider.class,
         description = "This command configures and triggers a Static Application Security Testing (SAST) scan on AppScan on Cloud or AppScan 360. It generates an IRX file or uploads source code directly, submits the scan, and retrieves the results including vulnerabilities, reports, and scan logs.",
         optionListHeading = "%n@|bold,underline Options|@:%n", descriptionHeading = "%n@|bold,underline Description|@:%n%n",
         subcommands = {HelpCommand.class})

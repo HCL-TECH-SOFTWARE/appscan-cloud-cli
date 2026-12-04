@@ -9,8 +9,8 @@ mvn clean package
 # Build with documentation generation
 mvn clean package -P generate-docs
 
-# Release build (requires non-SNAPSHOT version)
-mvn clean package -P release
+# Release build and GPG signing (requires a non-SNAPSHOT version and a configured GPG signing key)
+mvn clean verify -P release
 
 # Validate lockfile integrity only
 mvn io.github.chains-project:maven-lockfile:5.2.0:validate

@@ -30,6 +30,7 @@ import java.util.concurrent.Callable;
 import static picocli.CommandLine.*;
 
 @Command(name = "getpresenceids" , sortOptions = false, mixinStandardHelpOptions = true , subcommands = {HelpCommand.class} ,
+        versionProvider = AppscanCLIApp.VersionProvider.class,
         description ="Get list of presence id's from AppScan on Cloud"
 )
 public class GetPresenceIds implements Callable<Integer> {

@@ -38,7 +38,8 @@ import static picocli.CommandLine.Help.Ansi.Style.italic;
                 GetPresenceIds.class,
                 HelpCommand.class
         },
-        mixinStandardHelpOptions = true, version = "AppScan CLI v1.0",headerHeading = "@|bold,underline Usage|@:%n%n",
+        mixinStandardHelpOptions = true, versionProvider = AppscanCLIApp.VersionProvider.class,
+        headerHeading = "@|bold,underline Usage|@:%n%n",
         synopsisHeading = "%n",
         header = "HCL AppScan CLI Utility to streamline Application Security Testing (DAST, SAST, SCA).",
         description = "The HCL AppScan command-line utility (CLI) is designed to streamline Dynamic Application Security Testing (DAST), Static Application Security Testing (SAST), and Software Composition Analysis (SCA) within a Continuous Integration and Continuous Deployment (CICD) environment. This tool can be seamlessly integrated into any CICD platform or used independently." ,
@@ -46,6 +47,14 @@ import static picocli.CommandLine.Help.Ansi.Style.italic;
         descriptionHeading = "%n@|bold,underline Description|@:%n%n"
 )
 public class AppscanCLIApp implements Runnable {
+    public static class VersionProvider implements IVersionProvider {
+        @Override
+        public String[] getVersion() {
+            String version = AppscanCLIApp.class.getPackage().getImplementationVersion();
+            return new String[]{version == null ? "AppScan CLI (development build)" : "AppScan CLI v" + version};
+        }
+    }
+
     public static void main(String[] args) {
         CommandLine commandLine = new CommandLine(new AppscanCLIApp());
         commandLine.setCaseInsensitiveEnumValuesAllowed(true);
