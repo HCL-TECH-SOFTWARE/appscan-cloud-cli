@@ -223,18 +223,15 @@ For either command on AppScan 360°, use your AppScan 360° credentials and appl
 
 ### getpresenceids
 
-Returns a list of presence IDs from AppScan on Cloud.
+Returns Presence IDs from AppScan on Cloud or AppScan 360°. With a Cloud key, omit `--serviceUrl` so the CLI can select the Cloud endpoint from the key. With an AppScan 360° `local_` key, supply your deployment's HTTPS URL. Its certificate must be trusted by Java.
 
 ~~~bash
-Usage:  getpresenceids [-hV] --key=<key> --secret=<secret> [COMMAND]
-Get list of presence id's from Appscan on Cloud
-  -h, --help              Show this help message and exit.
-  -V, --version           Print version information and exit.
-      --key=<key>         [Required] Appscan on Cloud API Key
-      --secret=<secret>   [Required] Appscan on Cloud API Secret
-Examples:
-java -jar appscan-cloud-cli-1.3.0.jar getpresenceids --key=<your_api_key> --secret=<your_api_secret>
+# AppScan on Cloud
+java -jar appscan-cloud-cli-1.3.0.jar getpresenceids --key="<your_api_key>" --secret="<your_api_secret>"
 
+# AppScan 360°
+java -jar appscan-cloud-cli-1.3.0.jar getpresenceids --key="<your_local_key>" --secret="<your_api_secret>" \
+  --serviceUrl="https://<your_appscan_360_host>"
 ~~~
 
 ### help
