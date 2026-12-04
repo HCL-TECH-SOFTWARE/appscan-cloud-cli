@@ -19,6 +19,7 @@
 package com.hcl.appscan.cli.handlers;
 
 import com.hcl.appscan.cli.auth.CloudAuthenticationHandler;
+import com.hcl.appscan.cli.auth.Credentials;
 import com.hcl.appscan.sdk.presence.CloudPresenceProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,19 +43,18 @@ public class GetPresenceIds implements Callable<Integer> {
     Model.CommandSpec spec;
 
     ResourceBundle messageBundle = ResourceBundle.getBundle("messages");
-    @Option(names = {"--key"}, description = "[Required] AppScan on Cloud or AppScan 360° API Key", required = true, order = 1)
-    private String key;
-    @Option(names = {"--secret"}, description = "[Required] AppScan on Cloud or AppScan 360° API Secret", required = true, order = 2)
-    private String secret;
+    @ArgGroup(exclusive = false)
+    private ApiCredentialOptions apiCredentials;
 
     @Option(names = {"--serviceUrl"}, description = "Trusted HTTPS deployment URL, required for AppScan 360° keys.", order = 3)
     private String serviceUrl;
 
     @Override
     public Integer call() {
-        CloudAuthenticationHandler authHandler = createAuthenticationHandler();
+        Credentials credentials = ApiCredentialOptions.resolve(apiCredentials, spec);
+        CloudAuthenticationHandler authHandler = createAuthenticationHandler(credentials.getKey());
         try {
-            Map<String, String> presenceMap = getPresenceMap(authHandler);
+            Map<String, String> presenceMap = getPresenceMap(authHandler, credentials);
             System.out.println("Presence ID \t\t\t\t\t\t\tPresence Name");
             System.out.println("---------------------------------------------------------------------------------");
             for (Map.Entry<String, String> entry : presenceMap.entrySet()) {
@@ -67,7 +67,7 @@ public class GetPresenceIds implements Callable<Integer> {
         }
     }
 
-    private CloudAuthenticationHandler createAuthenticationHandler() {
+    private CloudAuthenticationHandler createAuthenticationHandler(String key) {
         if (!key.startsWith("local_")) {
             if (serviceUrl != null) {
                 throw new ParameterException(spec.commandLine(),
@@ -95,9 +95,9 @@ public class GetPresenceIds implements Callable<Integer> {
         return new CloudAuthenticationHandler(endpoint.toASCIIString().replaceFirst("/+$", ""), false);
     }
 
-    Map<String, String> getPresenceMap(CloudAuthenticationHandler authHandler) throws Exception {
+    Map<String, String> getPresenceMap(CloudAuthenticationHandler authHandler, Credentials credentials) throws Exception {
         try {
-            authHandler.updateCredentials(key, secret);
+            authHandler.updateCredentials(credentials.getKey(), credentials.getSecret());
         } catch (Exception e) {
             throw new IllegalStateException(messageBundle.getString("error.invalid.credentials"), e);
         }

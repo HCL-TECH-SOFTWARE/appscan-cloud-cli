@@ -19,6 +19,7 @@
 package com.hcl.appscan.cli.handlers;
 
 import com.hcl.appscan.cli.auth.CloudAuthenticationHandler;
+import com.hcl.appscan.cli.auth.Credentials;
 import com.hcl.appscan.cli.auth.LoginUtility;
 import com.hcl.appscan.cli.constants.ScannerConstants;
 import com.hcl.appscan.cli.exception.AbortException;
@@ -74,10 +75,8 @@ public class InvokeDynamicScan implements Callable<Integer> {
     @Spec
     Model.CommandSpec spec;
 
-    @Option(names = {"--key"}, description = "[Required] AppScan on Cloud or AppScan 360° API Key", required = true , order = 1)
-    private String key;
-    @Option(names = {"--secret"}, description = "[Required] AppScan on Cloud or AppScan 360° API Secret", required = true , order = 2)
-    private String secret;
+    @ArgGroup(exclusive = false)
+    private ApiCredentialOptions apiCredentials;
     @Option(names = {"--appId"}, description = "[Required] The HCL AppScan on Cloud or AppScan 360° application that this scan will be associated with", required = true , order = 3)
     private String appId;
     @Option(names = {"--scanName"}, description = "[Required] Specify a name to use for the scan. This value is used to distinguish this scan and its results from others.", required = true , order = 4)
@@ -100,7 +99,7 @@ public class InvokeDynamicScan implements Callable<Integer> {
 
     @Option(names = {"--loginUser"}, description = "[Optional] If your app requires login, enter valid user credentials so that Application Security on Cloud can log in to the site.", required = false , order = 16)
     private String loginUser;
-    @Option(names = {"--loginPassword"}, description = "[Optional] If your app requires login, enter valid user credentials so that Application Security on Cloud can log in to the site.", required = false , order = 17)
+    @Option(names = {"--loginPassword"}, description = "Password for automatic login. Defaults to APPSCAN_DAST_LOGIN_PASSWORD.", order = 17)
     private String loginPassword;
     private File loginSequenceFile;
 
@@ -118,9 +117,9 @@ public class InvokeDynamicScan implements Callable<Integer> {
         acceptssl = Boolean.parseBoolean(value);
     }
 
-    private void validateConnectionOptions() {
+    private void validateConnectionOptions(boolean localKey) {
         if (acceptssl) {
-            if (key.startsWith("local_")) {
+            if (localKey) {
                 if (serviceUrl == null || serviceUrl.isBlank()) {
                     throw new ParameterException(spec.commandLine(),
                             messageBundle.getString("error.acceptssl.without.serviceurl"));
@@ -225,8 +224,8 @@ public class InvokeDynamicScan implements Callable<Integer> {
         loginSequenceFile = file;
     }
 
-    private void validateScanOptions() {
-        if (key.startsWith("local_")) {
+    private void validateScanOptions(boolean localKey) {
+        if (localKey) {
             if (presenceId != null) {
                 throw new ParameterException(spec.commandLine(),
                         messageBundle.getString("error.invalid.presenceId.withlocalkey"));
@@ -252,10 +251,11 @@ public class InvokeDynamicScan implements Callable<Integer> {
 
     @Override
     public Integer call() throws Exception {
-       return invokeDynamicScan();
+        return invokeDynamicScan(ApiCredentialOptions.resolve(apiCredentials, spec));
     }
     @Command(name = "failbuildif", description = "[Optional] A list of conditions that will fail the build. These conditions are logically \"OR\"'d together, so if one of the conditions is met, the build will fail.")
     int failbuildif(@Option(names = {"--totalissuesgt", "-ti"}, description = "Fail build if total issues greater than", defaultValue = Integer.MAX_VALUE + "") int totalissuesgt, @Option(names = {"--highissuesgt", "-hi"}, description = "Fail build if high sev issues greater than", defaultValue = Integer.MAX_VALUE + "") int highissuesgt, @Option(names = {"--medissuesgt", "-mi"}, description = "Fail build if medium sev issues greater than", defaultValue = Integer.MAX_VALUE + "") int medissuesgt, @Option(names = {"--lowissuesgt", "-li"}, description = "Fail build if low sev issues greater than", defaultValue = Integer.MAX_VALUE + "") int lowissuesgt, @Option(names = {"--criticalissuesgt", "-ci"}, description = "Fail build if critical sev issues greater than", defaultValue = Integer.MAX_VALUE + "") int criticalissuesgt) {
+        Credentials credentials = ApiCredentialOptions.resolve(apiCredentials, spec);
 
             if(totalissuesgt==Integer.MAX_VALUE && highissuesgt==Integer.MAX_VALUE && medissuesgt==Integer.MAX_VALUE && lowissuesgt==Integer.MAX_VALUE && criticalissuesgt==Integer.MAX_VALUE){
                 throw new ParameterException(spec.commandLine(),
@@ -292,7 +292,7 @@ public class InvokeDynamicScan implements Callable<Integer> {
 
 
         try{
-            Optional<ScanResults> results = runScanAndGetResults();
+            Optional<ScanResults> results = runScanAndGetResults(credentials);
             if (results.isPresent() && (results.get().getTotalFindings() > totalissuesgt || results.get().getCriticalCount() > criticalissuesgt ||
                     results.get().getHighCount() > highissuesgt || results.get().getMediumCount() > medissuesgt || results.get().getLowCount() > lowissuesgt )) {
 
@@ -307,14 +307,14 @@ public class InvokeDynamicScan implements Callable<Integer> {
             return 10;
         }
     }
-    private int invokeDynamicScan() throws Exception{
+    private int invokeDynamicScan(Credentials credentials) throws Exception {
 
             if(!waitForResults && failBuildNonCompliance){
                 logger.error(messageBundle.getString("error.invalid.waitforresults.withfailBuildNonCompliance"));
                 return 2;
             }
             try{
-                Optional<ScanResults> results =  runScanAndGetResults();
+                Optional<ScanResults> results = runScanAndGetResults(credentials);
                 if(failBuildNonCompliance && results.isPresent() && results.get().getTotalFindings()>0){
                     logger.error(messageBundle.getString("error.noncomplaint.issues"));
                     return 12;
@@ -327,13 +327,14 @@ public class InvokeDynamicScan implements Callable<Integer> {
 
         return 0;
     }
-    private  Optional<ScanResults> runScanAndGetResults() throws Exception {
-        validateConnectionOptions();
-        validateScanOptions();
+    private Optional<ScanResults> runScanAndGetResults(Credentials credentials) throws Exception {
+        boolean localKey = credentials.getKey().startsWith("local_");
+        validateConnectionOptions(localKey);
+        validateScanOptions(localKey);
         warnIfEmailNotificationProvided();
 
         CloudAuthenticationHandler authHandler = new CloudAuthenticationHandler();
-        if(null!=serviceUrl && key.startsWith("local_")){
+        if(null!=serviceUrl && localKey){
             if(serviceUrl.endsWith("/")){
                 serviceUrl = serviceUrl.substring(0, serviceUrl.length()-1);
             }
@@ -348,7 +349,7 @@ public class InvokeDynamicScan implements Callable<Integer> {
         }
 
         try {
-            boolean isAuthenticated = authHandler.updateCredentials(key, secret);
+            boolean isAuthenticated = authHandler.updateCredentials(credentials.getKey(), credentials.getSecret());
 
             if(!isAuthenticated) {
                 throw new ParameterException(spec.commandLine(),
@@ -464,15 +465,14 @@ public class InvokeDynamicScan implements Callable<Integer> {
     private DynamicAnalyzer getDynamicAnalyzer() throws ParameterException {
         DynamicAnalyzer m_scanner = new DynamicAnalyzer(target);
 
-         if (loginType.equals(LoginType.Automatic)) {
-            m_scanner.setLoginType(ScannerConstants.AUTOMATIC);
-            StringBuilder errMsg=new StringBuilder();
-            if(null==loginUser || loginUser.isBlank() || null==loginPassword || loginPassword.isBlank()){
-                throw new ParameterException(spec.commandLine(),messageBundle.getString("error.loginUser.required"));
-
+        if (loginType.equals(LoginType.Automatic)) {
+            String password = loginPassword == null ? System.getenv("APPSCAN_DAST_LOGIN_PASSWORD") : loginPassword;
+            if (loginUser == null || loginUser.isBlank() || password == null || password.isBlank()) {
+                throw new ParameterException(spec.commandLine(), messageBundle.getString("error.loginUser.required"));
             }
+            m_scanner.setLoginType(ScannerConstants.AUTOMATIC);
             m_scanner.setLoginUser(loginUser);
-            m_scanner.setLoginPassword(loginPassword);
+            m_scanner.setLoginPassword(password);
         } else if(loginType.equals(LoginType.Manual)){
              m_scanner.setLoginType(RECORDED);
              if(loginSequenceFile !=null){

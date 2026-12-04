@@ -19,6 +19,7 @@
 package com.hcl.appscan.cli.handlers;
 
 import com.hcl.appscan.cli.auth.CloudAuthenticationHandler;
+import com.hcl.appscan.cli.auth.Credentials;
 import com.hcl.appscan.cli.auth.LoginUtility;
 import com.hcl.appscan.cli.constants.ScannerConstants;
 import com.hcl.appscan.cli.exception.AbortException;
@@ -75,10 +76,8 @@ public class InvokeStaticScan implements Callable<Integer> {
     @Spec
     Model.CommandSpec spec;
 
-    @Option(names = {"--key"}, description = "[Required] AppScan on Cloud or AppScan 360 API Key", required = true, order = 1)
-    private String key;
-    @Option(names = {"--secret"}, description = "[Required] AppScan on Cloud or AppScan 360 API Secret", required = true, order = 2)
-    private String secret;
+    @ArgGroup(exclusive = false)
+    private ApiCredentialOptions apiCredentials;
     @Option(names = {"--appId"}, description = "[Required] The HCL AppScan on Cloud or AppScan 360 application that this scan will be associated with", required = true, order = 3)
     private String appId;
     @Option(names = {"--scanName"}, description = "[Required] Specify a name to use for the scan.", required = true, order = 4)
@@ -125,9 +124,9 @@ public class InvokeStaticScan implements Callable<Integer> {
         acceptssl = Boolean.parseBoolean(value);
     }
 
-    private void validateConnectionOptions() {
+    private void validateConnectionOptions(boolean localKey) {
         if (acceptssl) {
-            if (key.startsWith("local_")) {
+            if (localKey) {
                 if (serviceUrl == null || serviceUrl.isBlank()) {
                     throw new ParameterException(spec.commandLine(),
                             messageBundle.getString("error.acceptssl.without.serviceurl"));
@@ -160,7 +159,7 @@ public class InvokeStaticScan implements Callable<Integer> {
 
     @Override
     public Integer call() throws Exception {
-        return invokeStaticScan();
+        return invokeStaticScan(ApiCredentialOptions.resolve(apiCredentials, spec));
     }
 
     @Command(name = "failbuildif", description = "[Optional] A list of conditions that will fail the build. These conditions are logically \"OR\"'d together.")
@@ -169,6 +168,7 @@ public class InvokeStaticScan implements Callable<Integer> {
                     @Option(names = {"--medissuesgt", "-mi"}, description = "Fail build if medium sev issues greater than", defaultValue = Integer.MAX_VALUE + "") int medissuesgt,
                     @Option(names = {"--lowissuesgt", "-li"}, description = "Fail build if low sev issues greater than", defaultValue = Integer.MAX_VALUE + "") int lowissuesgt,
                     @Option(names = {"--criticalissuesgt", "-ci"}, description = "Fail build if critical sev issues greater than", defaultValue = Integer.MAX_VALUE + "") int criticalissuesgt) {
+        Credentials credentials = ApiCredentialOptions.resolve(apiCredentials, spec);
 
         if (totalissuesgt == Integer.MAX_VALUE && highissuesgt == Integer.MAX_VALUE && medissuesgt == Integer.MAX_VALUE && lowissuesgt == Integer.MAX_VALUE && criticalissuesgt == Integer.MAX_VALUE) {
             throw new ParameterException(spec.commandLine(),
@@ -193,7 +193,7 @@ public class InvokeStaticScan implements Callable<Integer> {
         }
 
         try {
-            List<ScanResults> results = runScanAndGetResults();
+            List<ScanResults> results = runScanAndGetResults(credentials);
             if (exceedsThresholds(results, totalissuesgt, criticalissuesgt, highissuesgt, medissuesgt, lowissuesgt)) {
                 logger.error(messageBundle.getString("error.threshold.exceeded"));
                 return 10;
@@ -217,13 +217,13 @@ public class InvokeStaticScan implements Callable<Integer> {
                 highFindings > highissuesgt || mediumFindings > medissuesgt || lowFindings > lowissuesgt;
     }
 
-    private int invokeStaticScan() throws Exception {
+    private int invokeStaticScan(Credentials credentials) throws Exception {
         if (!waitForResults && failBuildNonCompliance) {
             logger.error(messageBundle.getString("error.invalid.waitforresults.withfailBuildNonCompliance"));
             return 2;
         }
         try {
-            List<ScanResults> results = runScanAndGetResults();
+            List<ScanResults> results = runScanAndGetResults(credentials);
             if (failBuildNonCompliance && results.stream().anyMatch(result -> result.getTotalFindings() > 0)) {
                 logger.error(messageBundle.getString("error.noncomplaint.issues"));
                 return 12;
@@ -236,12 +236,13 @@ public class InvokeStaticScan implements Callable<Integer> {
         return 0;
     }
 
-    private List<ScanResults> runScanAndGetResults() throws Exception {
-        validateConnectionOptions();
+    private List<ScanResults> runScanAndGetResults(Credentials credentials) throws Exception {
+        boolean localKey = credentials.getKey().startsWith("local_");
+        validateConnectionOptions(localKey);
         validateScanOptions();
 
         CloudAuthenticationHandler authHandler;
-        if (null != serviceUrl && key.startsWith("local_")) {
+        if (null != serviceUrl && localKey) {
             if (serviceUrl.endsWith("/")) {
                 serviceUrl = serviceUrl.substring(0, serviceUrl.length() - 1);
             }
@@ -256,7 +257,7 @@ public class InvokeStaticScan implements Callable<Integer> {
         }
 
         try {
-            boolean isAuthenticated = authHandler.updateCredentials(key, secret);
+            boolean isAuthenticated = authHandler.updateCredentials(credentials.getKey(), credentials.getSecret());
             if (!isAuthenticated) {
                 throw new ParameterException(spec.commandLine(),
                         String.format(messageBundle.getString("error.invalid.credentials")));

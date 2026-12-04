@@ -16,6 +16,7 @@
 package com.hcl.appscan.cli.handlers;
 
 import com.hcl.appscan.cli.auth.CloudAuthenticationHandler;
+import com.hcl.appscan.cli.auth.Credentials;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -41,7 +42,7 @@ class GetPresenceIdsTest {
     private CloudAuthenticationHandler presenceAuthHandler;
     private final CommandLine cli = new CommandLine(new GetPresenceIds() {
         @Override
-        Map<String, String> getPresenceMap(CloudAuthenticationHandler authHandler) {
+        Map<String, String> getPresenceMap(CloudAuthenticationHandler authHandler, Credentials credentials) {
             presenceAuthHandler = authHandler;
             return Map.of();
         }
