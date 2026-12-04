@@ -24,6 +24,7 @@ import com.hcl.appscan.cli.auth.LoginUtility;
 import com.hcl.appscan.cli.constants.ScannerConstants;
 import com.hcl.appscan.cli.exception.AbortException;
 import com.hcl.appscan.cli.results.ReportDownload;
+import com.hcl.appscan.cli.results.ScanLogDownload;
 import com.hcl.appscan.cli.results.ScanProgress;
 import com.hcl.appscan.cli.results.ScanResults;
 import com.hcl.appscan.cli.results.ScanStatusPoller;
@@ -45,7 +46,6 @@ import com.hcl.appscan.sdk.scanners.sast.SAST_SCA_Scan;
 import com.hcl.appscan.sdk.scanners.sca.SCAScanFactory;
 import com.hcl.appscan.sdk.utils.ServiceUtil;
 import com.hcl.appscan.sdk.utils.SystemUtil;
-import org.apache.wink.json4j.JSONException;
 import org.apache.wink.json4j.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,11 +54,10 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.concurrent.*;
+import java.util.concurrent.Callable;
 
 import static com.hcl.appscan.cli.constants.CLIConstants.*;
 import static com.hcl.appscan.cli.constants.ScannerConstants.*;
-import static java.io.File.separator;
 import static picocli.CommandLine.*;
 import static picocli.CommandLine.Help.*;
 
@@ -496,32 +495,9 @@ public class InvokeStaticScan implements Callable<Integer> {
                 results.getHighCount(), results.getMediumCount(), results.getLowCount(), results.getInfoCount());
     }
 
-    private void getScanLogs(String scanId, CloudResultsProvider resultsProvider) throws JSONException, IOException {
-        ExecutorService executor = Executors.newSingleThreadExecutor();
-        logger.info("Downloading Scan Logs. Please wait...");
-        Callable<String> downloadScanLogTask = () -> {
-            String cwd = Path.of("").toAbsolutePath().toString();
-            String baseDir = cwd + separator + messageBundle.getString("report.download.location");
-            String fileName = "ScanLog_" + sanitizeFileName(scanId) + "_" + SystemUtil.getTimeStamp() + ".zip";
-            File scanLogFile = new File(baseDir, fileName);
-            resultsProvider.getScanLogFile(scanLogFile, scanId);
-            if (scanLogFile.isFile()) {
-                String scanLogFilePath = scanLogFile.getAbsolutePath();
-                return "ScanLog File downloaded successfully. Download location - " + scanLogFilePath;
-            } else {
-                return "ScanLog File is not available for this Scan";
-            }
-        };
-        try {
-            Future<String> future = executor.submit(downloadScanLogTask);
-            String scanLogDownloadStatus = future.get(90, TimeUnit.SECONDS);
-            logger.info(scanLogDownloadStatus);
-        } catch (TimeoutException e) {
-            logger.error("Unable to download the scan log. Operation timed out!");
-        } catch (Exception e) {
-            logger.error("Caught Exception while downloading the scan log : Error - " + e.getMessage());
-        } finally {
-            executor.shutdown();
-        }
+    private void getScanLogs(String scanId, CloudResultsProvider resultsProvider) {
+        Path directory = Path.of("").toAbsolutePath().resolve(messageBundle.getString("report.download.location"));
+        String fileName = "ScanLog_" + sanitizeFileName(scanId) + "_" + SystemUtil.getTimeStamp() + ".zip";
+        ScanLogDownload.download(directory, fileName, resultsProvider, scanId, logger);
     }
 }
