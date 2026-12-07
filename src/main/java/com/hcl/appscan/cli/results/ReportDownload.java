@@ -78,19 +78,23 @@ public final class ReportDownload {
     }
 
     public static File await(Callable<File> download) throws IOException {
-        return await(download, "report");
+        return await(download, "report", 300);
     }
 
     static File await(Callable<File> download, String artifact) throws IOException {
+        return await(download, artifact, 90);
+    }
+
+    private static File await(Callable<File> download, String artifact, int timeoutSeconds) throws IOException {
         ExecutorService executor = Executors.newSingleThreadExecutor(task -> {
             Thread thread = new Thread(task, "appscan-artifact-download");
             thread.setDaemon(true);
             return thread;
         });
         try {
-            return executor.submit(download).get(90, TimeUnit.SECONDS);
+            return executor.submit(download).get(timeoutSeconds, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
-            throw new IOException("Timed out after 90 seconds while downloading the " + artifact, e);
+            throw new IOException("Timed out after " + timeoutSeconds + " seconds while downloading the " + artifact, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while waiting for the " + artifact + " download", e);

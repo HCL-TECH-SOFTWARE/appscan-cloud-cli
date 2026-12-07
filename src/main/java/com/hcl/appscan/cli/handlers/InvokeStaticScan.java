@@ -360,13 +360,15 @@ public class InvokeStaticScan implements Callable<Integer> {
             throw new AbortException("No scan ID was returned for " + scanType + ".");
         }
         IProgress progress = new ScanProgress();
+        NonCompliantIssuesResultProvider reportProvider = new NonCompliantIssuesResultProvider(
+                scanId, scanType, scan.getServiceProvider(), progress);
         CloudResultsProvider resultsProvider = Boolean.TRUE.equals(failBuildNonCompliance)
-                ? new NonCompliantIssuesResultProvider(scanId, scanType, scan.getServiceProvider(), progress)
+                ? reportProvider
                 : new CloudResultsProvider(scanId, scanType, scan.getServiceProvider(), progress);
         Optional<ScanResults> results;
         try {
             results = getScanResults(scan, scanId, progress, authHandler, resultsProvider);
-            processScanResults(results, resultsProvider, scan, scanId);
+            processScanResults(results, reportProvider, scan, scanId);
         } finally {
             getScanLogs(scanId, resultsProvider);
         }

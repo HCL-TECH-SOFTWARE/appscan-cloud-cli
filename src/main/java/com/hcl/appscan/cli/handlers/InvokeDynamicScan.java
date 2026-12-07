@@ -391,11 +391,13 @@ public class InvokeDynamicScan implements Callable<Integer> {
             if(!waitForResults){
                 return results;
             }
+            NonCompliantIssuesResultProvider reportProvider = new NonCompliantIssuesResultProvider(
+                    scan.getScanId(), scan.getType(), scan.getServiceProvider(), progress);
             resultsProvider = Boolean.TRUE.equals(failBuildNonCompliance)
-                    ? new NonCompliantIssuesResultProvider(scan.getScanId(), scan.getType(), scan.getServiceProvider(), progress)
+                    ? reportProvider
                     : new CloudResultsProvider(scan.getScanId(), scan.getType(), scan.getServiceProvider(), progress);
             results = getScanResults(scan, progress, authHandler, resultsProvider);
-            processScanResults(results, resultsProvider, scan);
+            processScanResults(results, reportProvider, scan);
 
         } catch (ParameterException pe) {
             throw pe;
