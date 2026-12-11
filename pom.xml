@@ -3,7 +3,7 @@
 
   <groupId>com.hcl</groupId>
   <artifactId>appscan-cloud-cli</artifactId>
-  <version>1.2.1-SNAPSHOT</version>
+  <version>1.3.0-SNAPSHOT</version>
   <packaging>jar</packaging>
 
   <name>HCL AppScan Cloud CLI</name>
@@ -32,15 +32,17 @@
     <asciidoctorj.pdf.version>2.3.9</asciidoctorj.pdf.version>
     <asciidoctorj.version>2.5.10</asciidoctorj.version>
     <picoli.version>4.7.5</picoli.version>
-    <appscan.sdk.version>1.1.5</appscan.sdk.version>
-    <logback.classic.version>1.6.3</logback.classic.version>
+    <appscan.sdk.version>1.1.12</appscan.sdk.version>
+    <logback.version>1.6.8</logback.version>
     <jansi.version>2.4.0</jansi.version>
     <picoli.codegen.version>4.7.5</picoli.codegen.version>
     <junit.jupiter.version>5.10.2</junit.jupiter.version>
     <!-- Transitive dependency versions (pinned for SCAL-PKGDEP-2 compliance) -->
     <wink.json4j.version>1.4</wink.json4j.version>
-    <logback.core.version>1.6.3</logback.core.version>
-    <slf4j.api.version>2.0.18</slf4j.api.version>
+    <commons.compress.version>1.26.0</commons.compress.version>
+    <commons.lang3.version>3.22.0</commons.lang3.version>
+    <commons.io.version>2.17.0</commons.io.version>
+    <slf4j.api.version>2.0.19</slf4j.api.version>
     <junit.platform.version>1.10.2</junit.platform.version>
     <opentest4j.version>1.3.0</opentest4j.version>
     <apiguardian.api.version>1.1.2</apiguardian.api.version>
@@ -48,6 +50,7 @@
     <maven.enforcer.plugin.version>3.5.0</maven.enforcer.plugin.version>
     <maven.lockfile.plugin.version>5.2.0</maven.lockfile.plugin.version>
     <cyclonedx.maven.plugin.version>2.8.1</cyclonedx.maven.plugin.version>
+    <exec.maven.plugin.version>3.1.0</exec.maven.plugin.version>
   </properties>
 
   <dependencyManagement>
@@ -59,11 +62,27 @@
         <artifactId>wink-json4j</artifactId>
         <version>${wink.json4j.version}</version>
       </dependency>
+      <!-- Transitive from appscan.sdk (new in 1.1.12) -->
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-compress</artifactId>
+        <version>${commons.compress.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-lang3</artifactId>
+        <version>${commons.lang3.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>commons-io</groupId>
+        <artifactId>commons-io</artifactId>
+        <version>${commons.io.version}</version>
+      </dependency>
       <!-- Transitive from logback-classic -->
       <dependency>
         <groupId>ch.qos.logback</groupId>
         <artifactId>logback-core</artifactId>
-        <version>${logback.core.version}</version>
+        <version>${logback.version}</version>
       </dependency>
       <dependency>
         <groupId>org.slf4j</groupId>
@@ -123,7 +142,7 @@
     <dependency>
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-classic</artifactId>
-      <version>${logback.classic.version}</version>
+      <version>${logback.version}</version>
     </dependency>
     <dependency>
       <groupId>org.fusesource.jansi</groupId>
@@ -259,6 +278,12 @@
   <profiles>
     <profile>
       <id>release</id>
+      <properties>
+        <release.lockfile.generate>io.github.chains-project:maven-lockfile:${maven.lockfile.plugin.version}:generate</release.lockfile.generate>
+        <release.lockfile.stage>org.codehaus.mojo:exec-maven-plugin:${exec.maven.plugin.version}:exec@stage-release-lockfile</release.lockfile.stage>
+        <release.preparation.goals>${release.lockfile.generate} clean verify ${release.lockfile.stage}</release.preparation.goals>
+        <release.completion.goals>${release.lockfile.generate} ${release.lockfile.stage}</release.completion.goals>
+      </properties>
       <build>
         <plugins>
           <!-- SCAL-PKGDEP-2: Enforce non-SNAPSHOT project version during releases -->
@@ -330,11 +355,56 @@
               <autoVersionSubmodules>true</autoVersionSubmodules>
               <useReleaseProfile>false</useReleaseProfile>
               <releaseProfiles>release</releaseProfiles>
+              <preparationGoals>${release.preparation.goals}</preparationGoals>
+              <completionGoals>${release.completion.goals}</completionGoals>
               <goals>deploy</goals>
+            </configuration>
+          </plugin>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <version>${exec.maven.plugin.version}</version>
+            <executions>
+              <execution>
+                <id>stage-release-lockfile</id>
+                <configuration>
+                  <!-- Maven Release stages the POM itself before each Git commit. -->
+                  <executable>git</executable>
+                  <workingDirectory>${project.basedir}</workingDirectory>
+                  <arguments>
+                    <argument>add</argument>
+                    <argument>--</argument>
+                    <argument>lockfile.json</argument>
+                  </arguments>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.9.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <publishingServerId>central</publishingServerId>
             </configuration>
           </plugin>
         </plugins>
       </build>
+    </profile>
+    <profile>
+      <id>release-dry-run</id>
+      <activation>
+        <property>
+          <name>dryRun</name>
+          <value>true</value>
+        </property>
+      </activation>
+      <properties>
+        <!-- Maven Release runs simulation goals against the original snapshot POM. -->
+        <release.preparation.goals>clean verify -P=-release</release.preparation.goals>
+        <release.completion.goals />
+      </properties>
     </profile>
     <!-- SCVS-4.18: Documentation generation isolated to dedicated profile to reduce
          third-party code execution during standard builds. Activate with: mvn -P generate-docs -->
@@ -345,7 +415,7 @@
           <plugin>
             <groupId>org.codehaus.mojo</groupId>
             <artifactId>exec-maven-plugin</artifactId>
-            <version>3.1.0</version>
+            <version>${exec.maven.plugin.version}</version>
             <executions>
               <execution>
                 <id>generateManPages</id>
@@ -433,17 +503,6 @@
       </build>
     </profile>
   </profiles>
-
-  <distributionManagement>
-    <snapshotRepository>
-      <id>ossrh</id>
-      <url>https://oss.sonatype.org/content/repositories/snapshots</url>
-    </snapshotRepository>
-    <repository>
-      <id>ossrh</id>
-      <url>https://oss.sonatype.org/service/local/staging/deploy/maven2/</url>
-    </repository>
-  </distributionManagement>
 
   <scm>
     <connection>scm:git:ssh://github.com/HCL-TECH-SOFTWARE/appscan-cloud-cli.git</connection>

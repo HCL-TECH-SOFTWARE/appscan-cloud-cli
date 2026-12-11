@@ -43,6 +43,7 @@ public interface ScannerConstants {
 	
 	String DYNAMIC_ANALYZER				= "Dynamic Analyzer";			
 	String STATIC_ANALYZER				= "Static Analyzer";			
+	String SOFTWARE_COMPOSITION_ANALYZER		= "Software Composition Analyzer";
 
 	String CUSTOM					= "Custom";				
 	String PRODUCTION				= "Production";				
