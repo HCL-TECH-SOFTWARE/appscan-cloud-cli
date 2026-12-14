@@ -147,7 +147,7 @@ public class ValidationUtil implements CoreConstants {
 			}
 		}};
 
-		SSLContext context = SSLContext.getInstance("TLSv1.2"); //$NON-NLS-1$
+		SSLContext context = SSLContext.getInstance("TLS"); //$NON-NLS-1$
 		context.init(null, trustManagers, null);
 		conn.setSSLSocketFactory(context.getSocketFactory());
 	}
