@@ -69,6 +69,25 @@ class StaticScanOptionsTest {
         assertEquals(command.messageBundle.getString("error.sourceCodeOnly.uploadDirect"), error.getMessage());
     }
 
+    @Test
+    void newSastScanRequiresScanName() {
+        InvokeStaticScan command = new InvokeStaticScan();
+        new CommandLine(command).parseArgs("--appId=test-app", "--target=" + target);
+
+        CommandLine.ParameterException error = assertThrows(CommandLine.ParameterException.class,
+                () -> validate(command));
+        assertEquals(command.messageBundle.getString("error.scanName.required"), error.getMessage());
+    }
+
+    @Test
+    void sastRescanAllowsAnOmittedScanName() {
+        InvokeStaticScan command = new InvokeStaticScan();
+        new CommandLine(command).parseArgs("--appId=test-app", "--target=" + target,
+                "--staticAnalysisOnly=true", "--sastScanId=existing-sast");
+
+        assertDoesNotThrow(() -> validate(command));
+    }
+
     private InvokeStaticScan parseOptions(String method, String sourceCodeOnly) {
         InvokeStaticScan command = new InvokeStaticScan();
         List<String> arguments = new ArrayList<>(List.of("--key=local_dummy", "--secret=dummy",

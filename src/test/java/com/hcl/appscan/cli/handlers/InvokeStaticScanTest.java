@@ -16,12 +16,14 @@
 package com.hcl.appscan.cli.handlers;
 
 import com.hcl.appscan.cli.auth.CloudAuthenticationHandler;
+import com.hcl.appscan.cli.constants.ScannerConstants;
 import com.hcl.appscan.cli.exception.AbortException;
 import com.hcl.appscan.cli.results.ScanProgress;
 import com.hcl.appscan.cli.results.ScanResults;
 import com.hcl.appscan.cli.scanners.StaticAnalyzer;
 import com.hcl.appscan.sdk.CoreConstants;
 import com.hcl.appscan.sdk.results.IResultsProvider;
+import com.hcl.appscan.sdk.scan.CloudScanServiceProvider;
 import com.hcl.appscan.sdk.scan.IScan;
 import com.hcl.appscan.sdk.scan.IScanServiceProvider;
 import com.hcl.appscan.sdk.scanners.sast.SAST_SCA_Scan;
@@ -31,6 +33,8 @@ import org.apache.wink.json4j.JSONException;
 import org.apache.wink.json4j.JSONObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import picocli.CommandLine;
 
 import java.io.File;
@@ -39,6 +43,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -57,7 +62,7 @@ class InvokeStaticScanTest {
 
     @Test
     void combinedScanMustIncludeScaFindingsInThresholdDecision() throws Exception {
-        List<ScanResults> results = submitScan(true, CoreConstants.READY);
+        List<ScanResults> results = submitScan(true, CoreConstants.READY, false);
 
         Method exceedsThresholds = InvokeStaticScan.class.getDeclaredMethod(
                 "exceedsThresholds", List.class, int.class, int.class,
@@ -81,7 +86,7 @@ class InvokeStaticScanTest {
     @Test
     void combinedScanMustFailWhenScaFails() {
         InvocationTargetException failure = assertThrows(InvocationTargetException.class,
-                () -> submitScan(true, CoreConstants.FAILED));
+                () -> submitScan(true, CoreConstants.FAILED, false));
 
         assertInstanceOf(AbortException.class, failure.getCause());
         assertTrue(failure.getCause().getMessage().contains(SCA_SCAN_ID),
@@ -90,15 +95,110 @@ class InvokeStaticScanTest {
 
     @Test
     void staticOnlyScanMustReturnOnlyItsOwnResults() throws Exception {
-        List<ScanResults> results = submitScan(false, CoreConstants.READY);
+        List<ScanResults> results = submitScan(false, CoreConstants.READY, false);
 
         assertEquals(1, results.size());
         assertEquals(0, results.get(0).getHighCount());
         assertTrue(results.get(0).getScanServerUrl().endsWith("/scans/" + SAST_SCAN_ID));
     }
 
+    @Test
+    void sastRescanRetainsItsNameInResults() throws Exception {
+        List<ScanResults> results = submitScan(false, CoreConstants.READY, true);
+
+        assertEquals("combined-regression", results.get(0).getName());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Ready, , true, true", "Paused, local-name, true, true", "Failed, , false, false"})
+    void sastRescanUsesTheExactNameFromAppScan(String status, String requestedName,
+                                              boolean parsedFromUploadedFile, boolean rescanAllowed) throws Exception {
+        String existingName = "  Existing Scan (Release 2)  ";
+        JSONObject details = rescanDetails("test-app", status, parsedFromUploadedFile, rescanAllowed);
+        details.put(CoreConstants.NAME, existingName);
+
+        IScan scan = buildRescanFromDetails(details, requestedName);
+
+        assertEquals(existingName, scan.getName());
+        assertTrue(assertInstanceOf(SASTScan.class, scan).getRescan());
+    }
+
+    @Test
+    void sastRescanFailsWhenAppScanDoesNotReturnAName() throws Exception {
+        JSONObject details = rescanDetails("test-app", CoreConstants.READY, true, true);
+        assertRescanRejected(details, "Could not retrieve the existing name");
+    }
+
+    @Test
+    void sastRescanRejectsAnUnavailableScanId() {
+        assertRescanRejected(null, "Could not retrieve details");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "other-app, Ready, true, true, does not belong to the specified application",
+            "test-app, Running, true, true, latest execution status is 'Running'",
+            "test-app, InQueue, true, true, latest execution status is 'InQueue'",
+            "test-app, , true, true, latest execution status is 'unknown'",
+            "test-app, Ready, true, false, does not allow a rescan"
+    })
+    void sastRescanRejectsIneligibleScans(String appId, String status, boolean parsedFromUploadedFile,
+                                          boolean rescanAllowed, String expectedMessage) throws Exception {
+        JSONObject details = rescanDetails(appId, status, parsedFromUploadedFile, rescanAllowed);
+        details.put(CoreConstants.NAME, "existing-name");
+        assertRescanRejected(details, expectedMessage);
+    }
+
+    private void assertRescanRejected(JSONObject details, String expectedMessage) {
+        InvocationTargetException failure = assertThrows(InvocationTargetException.class,
+                () -> buildRescanFromDetails(details, "local-name"));
+
+        CommandLine.ParameterException error = assertInstanceOf(CommandLine.ParameterException.class, failure.getCause());
+        assertAll(
+                () -> assertTrue(error.getMessage().contains(SAST_SCAN_ID)),
+                () -> assertTrue(error.getMessage().contains(expectedMessage), error.getMessage()));
+    }
+
+    private static JSONObject rescanDetails(String appId, String status, boolean parsedFromUploadedFile,
+                                            boolean rescanAllowed) throws JSONException {
+        JSONObject details = new JSONObject();
+        details.put(CoreConstants.APP_ID, appId);
+        details.put("ParsedFromUploadedFile", parsedFromUploadedFile);
+        details.put("RescanAllowed", rescanAllowed);
+        if (status != null) {
+            JSONObject execution = new JSONObject();
+            execution.put(CoreConstants.STATUS, status);
+            details.put("LatestExecution", execution);
+        }
+        return details;
+    }
+
+    private IScan buildRescanFromDetails(JSONObject details, String requestedName) throws Exception {
+        InvokeStaticScan command = new InvokeStaticScan();
+        List<String> args = new ArrayList<>(List.of("--appId=test-app", "--target=" + temporaryDirectory,
+                "--sastScanId=" + SAST_SCAN_ID));
+        if (requestedName != null) {
+            args.add("--scanName=" + requestedName);
+        }
+        new CommandLine(command).parseArgs(args.toArray(new String[0]));
+
+        CloudAuthenticationHandler authentication = new CloudAuthenticationHandler("https://example.invalid", false);
+        CloudScanServiceProvider scanLookup = new CloudScanServiceProvider(authentication) {
+            @Override
+            public JSONObject getScanDetails(String type, String scanId) {
+                assertEquals(ScannerConstants.STATIC_ANALYZER, type);
+                assertEquals(SAST_SCAN_ID, scanId);
+                return details;
+            }
+        };
+        Method factory = InvokeStaticScan.class.getDeclaredMethod("getStaticScan", CloudAuthenticationHandler.class,
+                CloudScanServiceProvider.class, boolean.class, String.class);
+        factory.setAccessible(true);
+        return (IScan) factory.invoke(command, authentication, scanLookup, false, "SAST");
+    }
+
     @SuppressWarnings("unchecked")
-    private List<ScanResults> submitScan(boolean combined, String scaStatus) throws Exception {
+    private List<ScanResults> submitScan(boolean combined, String scaStatus, boolean rescan) throws Exception {
         // An existing IRX bypasses SAClient; the fake service never uploads it.
         Path target = Files.createFile(temporaryDirectory.resolve("source.irx"));
         File report = Files.createFile(temporaryDirectory.resolve("report.html")).toFile();
@@ -124,13 +224,17 @@ class InvokeStaticScanTest {
         };
         StaticAnalyzer scanner = new StaticAnalyzer(target.toString());
         scanner.setIncludeSoftwareCompositionAnalysis(combined);
+        if (rescan) {
+            scanner.setScanId(SAST_SCAN_ID);
+        }
         Map<String, String> properties = scanner.getProperties();
         properties.put(CoreConstants.APP_ID, "test-app");
         properties.put(CoreConstants.SCAN_NAME, "combined-regression");
         IScanServiceProvider service = fakeService(authentication, scaStatus);
-        IScan scan = combined
+        SASTScan scan = combined
                 ? new SAST_SCA_Scan(properties, new ScanProgress(), service)
                 : new SASTScan(properties, new ScanProgress(), service);
+        scan.setRescan(rescan);
 
         // Invoke the CLI's submission/result path without its live authentication
         // and entitlement checks.
@@ -159,6 +263,11 @@ class InvokeStaticScanTest {
                             return "fake-upload-id";
                         case "createAndExecuteScan":
                             return CoreConstants.SCA.equals(arguments[0]) ? SCA_SCAN_ID : SAST_SCAN_ID;
+                        case "rescan":
+                            assertEquals(SAST_SCAN_ID, arguments[0]);
+                            // The SDK removes the name from the parameters when updating the existing scan.
+                            ((Map<?, ?>) arguments[1]).remove(CoreConstants.SCAN_NAME);
+                            return SAST_SCAN_ID + "-execution";
                         case "getScanDetails":
                             return scanDetails((String) arguments[0], scaStatus);
                         case "getNonCompliantIssues":

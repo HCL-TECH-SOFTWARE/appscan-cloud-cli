@@ -115,8 +115,8 @@ class ScanStatusTest {
         Object[] arguments;
         if (commandType == InvokeStaticScan.class) {
             getResults = commandType.getDeclaredMethod("getScanResults", IScan.class,
-                    String.class, IProgress.class, CloudAuthenticationHandler.class, IResultsProvider.class);
-            arguments = new Object[]{scan, SCAN_ID, progress, authentication, provider};
+                    String.class, String.class, CloudAuthenticationHandler.class, IResultsProvider.class);
+            arguments = new Object[]{scan, SCAN_ID, scan.getName(), authentication, provider};
         } else {
             getResults = commandType.getDeclaredMethod("getScanResults", IScan.class,
                     IProgress.class, CloudAuthenticationHandler.class, IResultsProvider.class);
