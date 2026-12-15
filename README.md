@@ -13,19 +13,35 @@
 - Java 11 or later.
 
 
+## Credentials
+
+All five commands read `APPSCAN_API_KEY` and `APPSCAN_API_SECRET` from the environment when both credential flags are omitted. In CI, have your secret store inject these variables into the CLI process and run the commands below with the credential flags omitted.
+
+Existing scripts can continue to pass `--key` and `--secret` together. A complete flag pair takes precedence over the environment pair. Supply both values from the same source. An incomplete or blank pair is rejected.
+
+For automatic DAST login, set `APPSCAN_DAST_LOGIN_PASSWORD` and pass `--loginType=Automatic` and `--loginUser`. An explicit `--loginPassword` takes precedence over the environment variable.
+
+```bash
+java -jar appscan-cloud-cli-1.3.0.jar invokedynamicscan \
+  --appId="<your_app_id>" --scanName=authenticated_scan --target="https://<your_target_host>" \
+  --loginType=Automatic --loginUser="<target_username>"
+```
+
 ## CLI Commands
+
+Check the version of the JAR you are running with `java -jar appscan-cloud-cli-1.3.0.jar --version`. Use your downloaded JAR filename in the examples below.
 
 ### getapplications
 
 Returns a list of application IDs from AppScan on Cloud.
 
 ~~~bash  
-Usage:  getapplications [-hV] --key=<key> --secret=<secret> [COMMAND]
+Usage:  getapplications [-hV] [--key=<key> --secret=<secret>] [COMMAND]
 
   -h, --help              Show this help message and exit.
   -V, --version           Print version information and exit.
-      --key=<key>         [Required] Appscan on Cloud or AppScan 360° API Key
-      --secret=<secret>   [Required] Appscan on Cloud or AppScan 360° API Secret
+      --key=<key>         AppScan API key. Supply with --secret or use the environment pair.
+      --secret=<secret>   AppScan API secret. Supply with --key or use the environment pair.
       --serviceUrl=<serviceUrl> [Optional] AppScan Service URL
       --acceptssl=BOOLEAN   [Optional] Ignore untrusted certificates when connecting to AppScan 360°. Only intended for testing purposes. Not applicable to AppScan on Cloud.
                               Default: false
@@ -34,10 +50,10 @@ Commands:
 
 Examples:
 For AppScan on Cloud:
-java -jar appscan-cloud-cli-1.2.0.jar getapplications --key=<your_api_key> --secret=<your_api_secret>
+java -jar appscan-cloud-cli-1.3.0.jar getapplications
 
 For AppScan 360°:
-java -jar appscan-cloud-cli-1.2.0.jar getapplications --key=<your_api_key> --secret=<your_api_secret> --serviceUrl=<AppScan 360° URL> --acceptssl=false
+java -jar appscan-cloud-cli-1.3.0.jar getapplications --serviceUrl="<AppScan 360° URL>" --acceptssl=false
 
 ~~~
 
@@ -49,7 +65,7 @@ When the scan is complete, the scan report and scan log zip file are downloaded 
 ~~~bash  
 Usage:  invokedynamicscan [-hV] [--allowIntervention]
                                  [--failBuildNonCompliance] [--waitForResults]
-                                 --appId=<appId> --key=<key>
+                                 --appId=<appId> [--key=<key> --secret=<secret>]
                                  [--loginPassword=<loginPassword>]
                                  [--loginType=<loginType>]
                                  [--loginUser=<loginUser>]
@@ -57,7 +73,7 @@ Usage:  invokedynamicscan [-hV] [--allowIntervention]
                                  [--presenceId=<presenceId>]
                                  [--reportFormat=<reportFormat>]
                                  [--scanFile=<scanFile>] --scanName=<scanName>
-                                 [--scanType=<scanType>] --secret=<secret>
+                                 [--scanType=<scanType>]
                                  [--serviceUrl=<serviceUrl>]
                                  [--acceptssl=BOOLEAN]
                                  --target=<target>
@@ -66,8 +82,8 @@ Usage:  invokedynamicscan [-hV] [--allowIntervention]
 Options:
   -h, --help                Show this help message and exit.
   -V, --version             Print version information and exit.
-      --key=<key>           [Required] Appscan on Cloud API Key
-      --secret=<secret>     [Required] Appscan on Cloud API Secret
+      --key=<key>           AppScan API key. Supply with --secret or use the environment pair.
+      --secret=<secret>     AppScan API secret. Supply with --key or use the environment pair.
       --appId=<appId>       [Required] The HCL AppScan on Cloud application
                               that this scan will be associated with
       --scanName=<scanName> [Required] Specify a name to use for the scan. This
@@ -123,9 +139,7 @@ Options:
                               user credentials so that Application Security on
                               Cloud can log in to the site.
       --loginPassword=<loginPassword>
-                            [Optional] If your app requires login, enter valid
-                              user credentials so that Application Security on
-                              Cloud can log in to the site.
+                            Password for automatic login. Defaults to APPSCAN_DAST_LOGIN_PASSWORD.
       --trafficFile, --loginSequenceFile=<loginSequenceFile>
                             [Optional] Provide a path to the login sequence
                               file data. Supported file type: CONFIG: AppScan
@@ -141,13 +155,14 @@ Options:
 Examples:
 For AppScan on Cloud:
 
-java -jar appscan-cloud-cli-1.2.0.jar invokedynamicscan --key=<your_api_key> --secret=<your_api_secret>
---appId=<your_asoc_app_id> --scanName=test_scan --target==https://demo.testfire.net
+java -jar appscan-cloud-cli-1.3.0.jar invokedynamicscan \
+  --appId="<your_asoc_app_id>" --scanName=test_scan --target=https://demo.testfire.net
 
 For AppScan 360°:
 
-java -jar appscan-cloud-cli-1.2.0.jar invokedynamicscan --key=<your_api_key> --secret=<your_api_secret>
---appId=<your_appscan360_app_id> --scanName=test_scan --target==https://demo.testfire.net --serviceUrl=<AppScan 360° URL> --acceptssl=false
+java -jar appscan-cloud-cli-1.3.0.jar invokedynamicscan \
+  --appId="<your_appscan360_app_id>" --scanName=test_scan --target=https://demo.testfire.net \
+  --serviceUrl="<AppScan 360° URL>" --acceptssl=false
 
 Commands:
   help         Display help information about the specified command.
@@ -181,29 +196,54 @@ Commands:
 Examples:
 For AppScan on Cloud:
 
-java -jar appscan-cloud-cli-1.2.0.jar invokedynamicscan --key=<your_api_key> --secret=<your_api_secret>
---appId=<your_asoc_app_id> --scanName=test_scan --target==https://demo.testfire.net failbuildif --highissuesgt 5 --criticalissuesgt 0 --medissuesgt 10 --lowissuesgt 10        
+java -jar appscan-cloud-cli-1.3.0.jar invokedynamicscan \
+  --appId="<your_asoc_app_id>" --scanName=test_scan --target=https://demo.testfire.net \
+  failbuildif --highissuesgt 5 --criticalissuesgt 0 --medissuesgt 10 --lowissuesgt 10
 
 For AppScan 360°:
 
-java -jar appscan-cloud-cli-1.2.0.jar invokedynamicscan --key=<your_api_key> --secret=<your_api_secret>
---appId=<your_appscan360_app_id> --scanName=test_scan --target==https://demo.testfire.net --serviceUrl=<AppScan 360° URL> --acceptssl=false failbuildif --highissuesgt 5 --criticalissuesgt 0 --medissuesgt 10 --lowissuesgt 10  
+java -jar appscan-cloud-cli-1.3.0.jar invokedynamicscan \
+  --appId="<your_appscan360_app_id>" --scanName=test_scan --target=https://demo.testfire.net \
+  --serviceUrl="<AppScan 360° URL>" --acceptssl=false \
+  failbuildif --highissuesgt 5 --criticalissuesgt 0 --medissuesgt 10 --lowissuesgt 10
 ~~~
+
+### invokesastscan
+
+Runs Static Application Security Testing (SAST) on AppScan on Cloud or AppScan 360°. It also runs Software Composition Analysis (SCA) when your account has SCA entitlement. Use `--staticAnalysisOnly=true` to run SAST alone.
+
+Pass the source directory as `--target`. The default method, `createIRX`, uses the AppScan Static Analyzer Client (SAClient) to generate an IRX file locally and defaults to `--sourceCodeOnly=true`. To upload the source directly, use `--scanMethod=uploadDirect` and omit `--sourceCodeOnly` or set it to `false`.
+
+```bash
+java -jar appscan-cloud-cli-1.3.0.jar invokesastscan \
+  --appId="<your_app_id>" --scanName=sast_scan --target="<source_directory>" \
+  --scanMethod=uploadDirect --staticAnalysisOnly=true --waitForResults=true
+```
+
+SAST submits the scan and exits by default. Set `--waitForResults=true` to wait for results and download reports.
+
+### invokescascan
+
+Runs Software Composition Analysis (SCA) on a source directory to find known vulnerabilities in open source and third-party components. The command requires SCA entitlement and waits for results by default.
+
+```bash
+java -jar appscan-cloud-cli-1.3.0.jar invokescascan \
+  --appId="<your_app_id>" --scanName=sca_scan --target="<source_directory>"
+```
+
+For either command on AppScan 360°, use your AppScan 360° credentials and application ID and add `--serviceUrl="<AppScan 360° URL>"`. Run `invokesastscan --help` or `invokescascan --help` after the JAR filename to see all options.
 
 ### getpresenceids
 
-Returns a list of presence IDs from AppScan on Cloud.
+Returns Presence IDs from AppScan on Cloud or AppScan 360°. With a Cloud key, omit `--serviceUrl` so the CLI can select the Cloud endpoint from the key. With an AppScan 360° `local_` key, supply your deployment's HTTPS URL. Its certificate must be trusted by Java.
 
 ~~~bash
-Usage:  getpresenceids [-hV] --key=<key> --secret=<secret> [COMMAND]
-Get list of presence id's from Appscan on Cloud
-  -h, --help              Show this help message and exit.
-  -V, --version           Print version information and exit.
-      --key=<key>         [Required] Appscan on Cloud API Key
-      --secret=<secret>   [Required] Appscan on Cloud API Secret
-Examples:
-java -jar appscan-cloud-cli-1.2.0.jar getpresenceids --key=<your_api_key> --secret=<your_api_secret>
+# AppScan on Cloud
+java -jar appscan-cloud-cli-1.3.0.jar getpresenceids
 
+# AppScan 360°
+java -jar appscan-cloud-cli-1.3.0.jar getpresenceids \
+  --serviceUrl="https://<your_appscan_360_host>"
 ~~~
 
 ### help
@@ -213,7 +253,7 @@ Display help information about the specified command.
 ### Note
 - If a scanName contains special characters, enclose scanName in double quotes. For exampl : --scanName="Test Rel" or --scanName="Test>Rel".
 
-- Starting 1.2.1 release, the email notification setting for scans is obsolete. To learn more, see [Email notifications](https://help.hcl-software.com/appscan/ASoC/r_email_notifications.html).
+- Starting the 1.2.1 release, the email notification setting for scans is obsolete. To learn more, see [Email notifications](https://help.hcl-software.com/appscan/ASoC/r_email_notifications.html).
 Existing pipelines that pass --emailNotification=true or --emailNotification=false will continue to create scans; however the supplied value is ignored.
 ## License
 

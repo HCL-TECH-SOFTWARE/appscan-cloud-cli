@@ -19,6 +19,7 @@
 package com.hcl.appscan.cli.handlers;
 
 import com.hcl.appscan.cli.auth.CloudAuthenticationHandler;
+import com.hcl.appscan.cli.auth.Credentials;
 import com.hcl.appscan.cli.scanners.ValidationUtil;
 import com.hcl.appscan.sdk.app.CloudApplicationProvider;
 import org.slf4j.Logger;
@@ -31,6 +32,7 @@ import java.util.concurrent.Callable;
 import static picocli.CommandLine.*;
 
 @Command(name = "getapplications" , sortOptions = false, mixinStandardHelpOptions = true , subcommands = {HelpCommand.class} ,
+        versionProvider = AppscanCLIApp.VersionProvider.class,
         description ="Get list of application id's from AppScan on Cloud or AppScan 360°"
 )
 public class GetApplicationIds implements Callable<Integer> {
@@ -41,51 +43,54 @@ public class GetApplicationIds implements Callable<Integer> {
     Model.CommandSpec spec;
 
     ResourceBundle messageBundle = ResourceBundle.getBundle("messages");
-    @Option(names = {"--key"}, description = "[Required] AppScan on Cloud or AppScan 360° API Key", required = true , order = 2)
-    private String key;
-    @Option(names = {"--secret"}, description = "[Required] AppScan on Cloud or AppScan 360° API Secret", required = true , order = 3)
-    private String secret;
+    @ArgGroup(exclusive = false)
+    private ApiCredentialOptions apiCredentials;
 
     @Option(names = {"--serviceUrl"}, description = "[Optional] AppScan Service URL", required = false , order = 1)
     private String serviceUrl;
 
-    private Boolean acceptssl;
+    private boolean acceptssl;
 
     @Option(names = {"--acceptssl"},defaultValue = "false",  paramLabel = "BOOLEAN" , description = "[Optional] Ignore untrusted certificates when connecting to AppScan 360°. Only intended for testing purposes. Not applicable to AppScan on Cloud.", required = false ,showDefaultValue = Help.Visibility.ALWAYS , order = 4)
     public void setAcceptssl(String value) {
-
-        if(null!=key && !key.startsWith("local_") && (!value.isBlank()&&!"false".equalsIgnoreCase(value))){
-            logger.warn(messageBundle.getString("error.acceptssl.without.a360"));
+        if (!"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value)) {
+            throw new ParameterException(spec.commandLine(),
+                    String.format(messageBundle.getString("error.invalid.acceptssl"), value));
         }
+        acceptssl = Boolean.parseBoolean(value);
+    }
 
-        if(null!=key && key.startsWith("local_")){
-            boolean invalid = !"true".equalsIgnoreCase(value) && !"false".equalsIgnoreCase(value);
-
-            if (invalid) {
-                throw new ParameterException(spec.commandLine(),
-                        String.format(messageBundle.getString("error.invalid.acceptssl"), value));
-            }else if ("true".equalsIgnoreCase(value) && serviceUrl==null){
-                throw new ParameterException(spec.commandLine(),
-                        String.format(messageBundle.getString("error.acceptssl.without.serviceurl")));
+    private void validateConnectionOptions(boolean localKey) {
+        if (acceptssl) {
+            if (localKey) {
+                if (serviceUrl == null || serviceUrl.isBlank()) {
+                    throw new ParameterException(spec.commandLine(),
+                            messageBundle.getString("error.acceptssl.without.serviceurl"));
+                }
+            } else {
+                logger.warn(messageBundle.getString("error.acceptssl.without.a360"));
             }
-            acceptssl = Boolean.parseBoolean(value);
         }
-
     }
 
     @Override
     public Integer call() {
+        Credentials credentials = ApiCredentialOptions.resolve(apiCredentials, spec);
         try{
-            printApplicationsList();
+            printApplicationsList(credentials);
             return 0;
+        }catch (ParameterException e){
+            throw e;
         }catch (Exception e){
             return 2;
         }
     }
 
-    private void printApplicationsList() throws Exception {
+    private void printApplicationsList(Credentials credentials) throws Exception {
+        boolean localKey = credentials.getKey().startsWith("local_");
+        validateConnectionOptions(localKey);
         CloudAuthenticationHandler authHandler;
-        if(null!=serviceUrl && key.startsWith("local_")){
+        if(null!=serviceUrl && localKey){
             if(serviceUrl.endsWith("/")){
                 serviceUrl = serviceUrl.substring(0, serviceUrl.length()-1);
             }
@@ -101,7 +106,7 @@ public class GetApplicationIds implements Callable<Integer> {
 
 
         try {
-            authHandler.updateCredentials( key, secret );
+            authHandler.updateCredentials(credentials.getKey(), credentials.getSecret());
         } catch (Exception e) {
             //logger.error("Error in authenticating the request. Please check the credentials!");
             logger.error(e.getMessage());

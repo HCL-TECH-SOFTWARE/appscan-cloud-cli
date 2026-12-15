@@ -1,7 +1,7 @@
 {
   "artifactId": "appscan-cloud-cli",
   "groupId": "com.hcl",
-  "version": "1.2.1-SNAPSHOT",
+  "version": "1.3.0-SNAPSHOT",
   "lockFileVersion": 1,
   "dependencies": [
     {
@@ -218,6 +218,45 @@
       ]
     },
     {
+      "groupId": "ch.qos.logback",
+      "artifactId": "logback-classic",
+      "version": "1.6.8",
+      "checksumAlgorithm": "SHA-256",
+      "checksum": "3fb623a3dd20bcc00790616165a0d53b40b3a7407d78e56d985ad3a7bd1d2ef0",
+      "scope": "compile",
+      "selectedVersion": "1.6.8",
+      "included": true,
+      "id": "ch.qos.logback:logback-classic:1.6.8",
+      "children": [
+        {
+          "groupId": "ch.qos.logback",
+          "artifactId": "logback-core",
+          "version": "1.6.8",
+          "checksumAlgorithm": "SHA-256",
+          "checksum": "dc59a732c3fcb60b9a5df01c459a705fccf7dbe3b4858267265ffc72706685fa",
+          "scope": "compile",
+          "selectedVersion": "1.6.8",
+          "included": true,
+          "id": "ch.qos.logback:logback-core:1.6.8",
+          "parent": "ch.qos.logback:logback-classic:1.6.8",
+          "children": []
+        },
+        {
+          "groupId": "org.slf4j",
+          "artifactId": "slf4j-api",
+          "version": "2.0.19",
+          "checksumAlgorithm": "SHA-256",
+          "checksum": "e91ff6d720609e7a194ffe758c3ed5c84e798617ae07b0a0f6a4fe229741b4bb",
+          "scope": "compile",
+          "selectedVersion": "2.0.19",
+          "included": true,
+          "id": "org.slf4j:slf4j-api:2.0.19",
+          "parent": "ch.qos.logback:logback-classic:1.6.8",
+          "children": []
+        }
+      ]
+    },
+    {
       "groupId": "org.fusesource.jansi",
       "artifactId": "jansi",
       "version": "2.4.0",
@@ -232,14 +271,67 @@
     {
       "groupId": "com.hcl",
       "artifactId": "appscan.sdk",
-      "version": "1.1.5",
+      "version": "1.1.12",
       "checksumAlgorithm": "SHA-256",
-      "checksum": "82cdf838f1c3bf9ee13f29ac9fc4128a7b1f67c3d67693b09cb5222ad4a096d8",
+      "checksum": "9deb01123aa554005e70c40ee2728ee5db07d16ef63cb592393db0159e4ee948",
       "scope": "compile",
-      "selectedVersion": "1.1.5",
+      "selectedVersion": "1.1.12",
       "included": true,
-      "id": "com.hcl:appscan.sdk:1.1.5",
+      "id": "com.hcl:appscan.sdk:1.1.12",
       "children": [
+        {
+          "groupId": "org.apache.commons",
+          "artifactId": "commons-compress",
+          "version": "1.26.0",
+          "checksumAlgorithm": "SHA-256",
+          "checksum": "051aceb8bbcc62d0f5b2b8ac72c53767f9c59bfbd050151e65bef6f51c8ed9c9",
+          "scope": "compile",
+          "selectedVersion": "1.26.0",
+          "included": true,
+          "id": "org.apache.commons:commons-compress:1.26.0",
+          "parent": "com.hcl:appscan.sdk:1.1.12",
+          "children": [
+            {
+              "groupId": "org.apache.commons",
+              "artifactId": "commons-lang3",
+              "version": "3.22.0",
+              "checksumAlgorithm": "SHA-256",
+              "checksum": "2ea88052c8662bf51874f4159467ba24b040b22dfd54d2596e11936896c76192",
+              "scope": "compile",
+              "selectedVersion": "3.22.0",
+              "included": true,
+              "id": "org.apache.commons:commons-lang3:3.22.0",
+              "parent": "org.apache.commons:commons-compress:1.26.0",
+              "children": []
+            },
+            {
+              "groupId": "commons-io",
+              "artifactId": "commons-io",
+              "version": "2.17.0",
+              "checksumAlgorithm": "SHA-256",
+              "checksum": "4aa4ca48f3dfd30b78220b7881d8cb93eac4093ec94361b6befa9487998a550b",
+              "scope": "compile",
+              "selectedVersion": "2.17.0",
+              "included": false,
+              "id": "commons-io:commons-io:2.17.0",
+              "parent": "org.apache.commons:commons-compress:1.26.0",
+              "children": []
+            }
+          ]
+        },
+        {
+          "groupId": "commons-io",
+          "artifactId": "commons-io",
+          "version": "2.17.0",
+          "checksumAlgorithm": "SHA-256",
+          "checksum": "4aa4ca48f3dfd30b78220b7881d8cb93eac4093ec94361b6befa9487998a550b",
+          "scope": "compile",
+          "selectedVersion": "2.17.0",
+          "included": true,
+          "id": "commons-io:commons-io:2.17.0",
+          "parent": "com.hcl:appscan.sdk:1.1.12",
+          "children": []
+        },
         {
           "groupId": "org.apache.wink",
           "artifactId": "wink-json4j",
@@ -250,46 +342,7 @@
           "selectedVersion": "1.4",
           "included": true,
           "id": "org.apache.wink:wink-json4j:1.4",
-          "parent": "com.hcl:appscan.sdk:1.1.5",
-          "children": []
-        }
-      ]
-    },
-    {
-      "groupId": "ch.qos.logback",
-      "artifactId": "logback-classic",
-      "version": "1.6.3",
-      "checksumAlgorithm": "SHA-256",
-      "checksum": "beebede8db065fe1b72909ecc66bb49acda618901635d86c25fce14a5915e37e",
-      "scope": "compile",
-      "selectedVersion": "1.6.3",
-      "included": true,
-      "id": "ch.qos.logback:logback-classic:1.6.3",
-      "children": [
-        {
-          "groupId": "org.slf4j",
-          "artifactId": "slf4j-api",
-          "version": "2.0.18",
-          "checksumAlgorithm": "SHA-256",
-          "checksum": "44508fd1576500688c790b190acdd16fec4f8c79a3e0b900afd70503cf055f55",
-          "scope": "compile",
-          "selectedVersion": "2.0.18",
-          "included": true,
-          "id": "org.slf4j:slf4j-api:2.0.18",
-          "parent": "ch.qos.logback:logback-classic:1.6.3",
-          "children": []
-        },
-        {
-          "groupId": "ch.qos.logback",
-          "artifactId": "logback-core",
-          "version": "1.6.3",
-          "checksumAlgorithm": "SHA-256",
-          "checksum": "a6967a28c8b086dee75a694d2f6fb8830c71153539866d7d8af065c9b6df91e0",
-          "scope": "compile",
-          "selectedVersion": "1.6.3",
-          "included": true,
-          "id": "ch.qos.logback:logback-core:1.6.3",
-          "parent": "ch.qos.logback:logback-classic:1.6.3",
+          "parent": "com.hcl:appscan.sdk:1.1.12",
           "children": []
         }
       ]
